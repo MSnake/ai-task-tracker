@@ -22,6 +22,11 @@ public interface CalculationHistoryR2dbcRepository extends R2dbcRepository<Calcu
     /** Последние записи сессии от новых к старым. */
     Flux<CalculationHistoryEntity> findBySessionIdOrderByCreateTimeDescIdDesc(UUID sessionId, Pageable pageable);
 
+    /** Транзакционная advisory-блокировка по ключу (сериализует запись истории одной сессии). */
+    @Modifying
+    @Query("SELECT pg_advisory_xact_lock(hashtext(:key))")
+    Mono<Integer> lockByKey(String key);
+
     /** Удаляет все записи сессии. */
     @Modifying
     @Query("DELETE FROM calculation_history WHERE session_id = :sessionId")

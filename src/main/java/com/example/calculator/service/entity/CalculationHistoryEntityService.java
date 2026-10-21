@@ -7,7 +7,6 @@ import com.example.calculator.dao.model.entity.CalculationHistoryEntity;
 import com.example.calculator.dao.repository.CalculationHistoryR2dbcRepository;
 
 import org.springframework.data.domain.PageRequest;
-import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
@@ -24,17 +23,14 @@ public class CalculationHistoryEntityService extends BaseEntityService<Calculati
 
     private final CalculationHistoryR2dbcRepository repository;
     private final TransactionalOperator transactionalOperator;
-    private final DatabaseClient databaseClient;
     private final AppProperties properties;
 
     public CalculationHistoryEntityService(CalculationHistoryR2dbcRepository repository,
                                            TransactionalOperator transactionalOperator,
-                                           DatabaseClient databaseClient,
                                            AppProperties properties) {
         super(repository);
         this.repository = repository;
         this.transactionalOperator = transactionalOperator;
-        this.databaseClient = databaseClient;
         this.properties = properties;
     }
 
@@ -61,10 +57,7 @@ public class CalculationHistoryEntityService extends BaseEntityService<Calculati
      */
     public Mono<CalculationHistoryEntity> saveAndTrim(CalculationHistoryEntity entity) {
         UUID sessionId = entity.getSessionId();
-        Mono<CalculationHistoryEntity> chain = databaseClient
-                .sql("SELECT pg_advisory_xact_lock(hashtext(:key))")
-                .bind("key", sessionId.toString())
-                .fetch().rowsUpdated()
+        Mono<CalculationHistoryEntity> chain = repository.lockByKey(sessionId.toString())
                 .then(create(entity))
                 .flatMap(saved -> repository
                         .trimBySessionId(sessionId, properties.getHistory().getMaxPerSession())
