@@ -1,0 +1,38 @@
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/** Дата заведения/изменения в локальном часовом поясе: дд.мм.гггг. */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
+}
+
+/** Дата и время: дд.мм.гггг чч:мм. */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  return `${formatDate(iso)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Дедлайн хранится как начало дня UTC, поэтому показывается в UTC: дд.мм.гггг. */
+export function formatDueDate(iso: string): string {
+  const date = new Date(iso);
+  return `${pad(date.getUTCDate())}.${pad(date.getUTCMonth() + 1)}.${date.getUTCFullYear()}`;
+}
+
+/** Значение для input[type=date] (гггг-мм-дд). */
+export function dueDateToInput(iso?: string | null): string {
+  return iso ? iso.slice(0, 10) : '';
+}
+
+/** Значение input[type=date] -> момент для API (начало дня UTC) либо null. */
+export function inputToDueDate(value: string): string | null {
+  return value ? `${value}T00:00:00Z` : null;
+}
+
+/** Дедлайн просрочен, если его календарная дата раньше сегодняшней (по местному времени). */
+export function isOverdue(dueDate?: string | null, now: Date = new Date()): boolean {
+  if (!dueDate) {
+    return false;
+  }
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return dueDate.slice(0, 10) < today;
+}

@@ -1,0 +1,25 @@
+interface Props {
+  title: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  busy?: boolean;
+}
+
+/** Диалог подтверждения опасного действия. */
+export function ConfirmDialog({ title, onConfirm, onCancel, busy = false }: Props) {
+  return (
+    <div className="overlay overlay--top" role="presentation">
+      <div className="dialog dialog--small" role="alertdialog" aria-modal="true" aria-label={title}>
+        <h3 className="dialog__title">{title}</h3>
+        <div className="dialog__actions">
+          <button type="button" className="btn btn--ghost" onClick={onCancel} disabled={busy}>
+            Отмена
+          </button>
+          <button type="button" className="btn btn--dark" onClick={onConfirm} disabled={busy}>
+            Удалить
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

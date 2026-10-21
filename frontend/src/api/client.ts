@@ -1,0 +1,72 @@
+import type { Question, Task, TaskInput, TaskStatus } from './types';
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+const BASE = '/api/v1/task';
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    throw new ApiError('Нет связи с сервером', 0);
+  }
+  if (!response.ok) {
+    let message = 'Не удалось выполнить запрос';
+    try {
+      const body = await response.json();
+      if (body?.message) {
+        message = body.message;
+      }
+    } catch {
+      /* тело ответа не JSON — оставляем сообщение по умолчанию */
+    }
+    throw new ApiError(message, response.status);
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+function json(method: string, body?: unknown): RequestInit {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  };
+}
+
+export const api = {
+  listTasks: () => request<Task[]>(BASE),
+  getTask: (id: string) => request<Task>(`${BASE}/${id}`),
+  createTask: (input: TaskInput) => request<Task>(BASE, json('POST', input)),
+  updateTask: (id: string, input: TaskInput) => request<Task>(`${BASE}/${id}`, json('PUT', input)),
+  changeStatus: (id: string, status: TaskStatus) =>
+    request<Task>(`${BASE}/${id}/status`, json('PATCH', { status })),
+  deleteTask: (id: string) => request<void>(`${BASE}/${id}`, { method: 'DELETE' }),
+
+  setEmoji: (id: string, emoji: string) => request<Task>(`${BASE}/${id}/icon`, json('PUT', { emoji })),
+  uploadIcon: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<Task>(`${BASE}/${id}/icon`, { method: 'PUT', body: form });
+  },
+  resetIcon: (id: string) => request<Task>(`${BASE}/${id}/icon`, { method: 'DELETE' }),
+
+  addQuestion: (taskId: string, text: string) =>
+    request<Question>(`${BASE}/${taskId}/question`, json('POST', { text })),
+  deleteQuestion: (taskId: string, id: string) =>
+    request<void>(`${BASE}/${taskId}/question/${id}`, { method: 'DELETE' }),
+  setAnswer: (taskId: string, id: string, answer: string) =>
+    request<Question>(`${BASE}/${taskId}/question/${id}/answer`, json('PUT', { answer })),
+  deleteAnswer: (taskId: string, id: string) =>
+    request<Question>(`${BASE}/${taskId}/question/${id}/answer`, { method: 'DELETE' }),
+};
