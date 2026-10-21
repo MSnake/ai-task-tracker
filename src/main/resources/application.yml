@@ -1,20 +1,39 @@
 spring:
   application:
-    name: engineering-calculator
+    name: ai-task-tracker
   r2dbc:
-    url: ${DB_R2DBC_URL:r2dbc:postgresql://localhost:5432/calculator}
-    username: ${DB_USER:postgres}
+    url: ${DB_R2DBC_URL:r2dbc:postgresql://localhost:5432/tasktracker}
+    username: ${DB_USER:tasktracker}
     password: ${DB_PASSWORD:}
   liquibase:
     enabled: true
     change-log: classpath:db/changelog/changelog-master.xml
-    url: ${DB_JDBC_URL:jdbc:postgresql://localhost:5432/calculator}
-    user: ${DB_USER:postgres}
+    url: ${DB_JDBC_URL:jdbc:postgresql://localhost:5432/tasktracker}
+    user: ${DB_USER:tasktracker}
     password: ${DB_PASSWORD:}
+  webflux:
+    multipart:
+      max-in-memory-size: 2MB
+      max-disk-usage-per-part: 2MB
+  ai:
+    mcp:
+      server:
+        name: ai-task-tracker
+        version: 1.0.0
+        type: SYNC
+        protocol: STREAMABLE
+        streamable-http:
+          mcp-endpoint: /mcp
 
 app:
-  history:
-    max-per-session: 50
-  calculator:
-    max-expression-length: 500
-    max-depth: 100
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+  icon:
+    max-size-bytes: 1048576
+    max-emoji-length: 16
+    allowed-content-types:
+      - image/png
+      - image/jpeg
+      - image/webp
+      - image/svg+xml

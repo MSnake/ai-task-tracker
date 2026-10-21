@@ -5,3 +5,7 @@ build/
 out/
 HELP.md
 !gradle/wrapper/gradle-wrapper.jar
+node_modules/
+frontend/dist/
+*.log
+.env

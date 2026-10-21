@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="changelog-1.0-create_table-task" author="tasktracker">
+        <comment>Таблица задач канбан-доски</comment>
+        <createTable tableName="task" remarks="Задачи канбан-доски">
+            <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор задачи">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="title" type="varchar(200)" remarks="Заголовок задачи">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="text" remarks="Описание: что требуется сделать"/>
+            <column name="status" type="varchar(16)" defaultValue="BACKLOG" remarks="Статус задачи">
+                <constraints nullable="false"/>
+            </column>
+            <column name="icon_type" type="varchar(16)" defaultValue="DEFAULT"
+                    remarks="Тип иконки: DEFAULT, EMOJI или IMAGE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="icon_emoji" type="varchar(32)" remarks="Эмодзи-иконка (для типа EMOJI)"/>
+            <column name="icon_content_type" type="varchar(64)" remarks="Тип содержимого картинки-иконки"/>
+            <column name="icon_data" type="bytea" remarks="Содержимое картинки-иконки"/>
+            <column name="due_date" type="bigint" remarks="Дедлайн (epoch ms), может быть пустым"/>
+            <column name="create_time" type="bigint" defaultValueComputed="${now}" remarks="Время создания (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="create_user" type="varchar(64)" defaultValue="system" remarks="Кто создал запись">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_time" type="bigint" defaultValueComputed="${now}" remarks="Время изменения (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_user" type="varchar(64)" defaultValue="system" remarks="Кто изменил запись">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="task" indexName="idx_task_status_create_time">
+            <column name="status"/>
+            <column name="create_time"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="task"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

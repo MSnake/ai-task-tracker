@@ -1,0 +1,59 @@
+package com.tgu.tasktracker.dao.model.entity;
+
+import java.time.Instant;
+
+import com.tgu.tasktracker.dao.model.type.TaskIconType;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
+
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.experimental.SuperBuilder;
+
+/**
+ * Задача на канбан-доске.
+ */
+@Getter
+@Setter
+@SuperBuilder
+@NoArgsConstructor
+@AllArgsConstructor
+@Table("task")
+public class TaskEntity extends BaseEntity {
+
+    /** Поле БД - title. */
+    @Column("title")
+    private String title;
+
+    /** Поле БД - description. */
+    @Column("description")
+    private String description;
+
+    /** Поле БД - status. */
+    @Column("status")
+    private TaskStatus status;
+
+    /** Поле БД - icon_type. */
+    @Column("icon_type")
+    private TaskIconType iconType;
+
+    /** Поле БД - icon_emoji. */
+    @Column("icon_emoji")
+    private String iconEmoji;
+
+    /** Поле БД - icon_content_type. */
+    @Column("icon_content_type")
+    private String iconContentType;
+
+    /** Поле БД - icon_data. Не заполняется в запросах списка и карточки. */
+    @Column("icon_data")
+    private byte[] iconData;
+
+    /** Поле БД - due_date. */
+    @Column("due_date")
+    private Instant dueDate;
+}

@@ -1,0 +1,36 @@
+package com.tgu.tasktracker.model.request;
+
+import java.time.Instant;
+
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/**
+ * Запрос на создание или редактирование задачи.
+ */
+@Getter
+@Setter
+@NoArgsConstructor
+@Schema(description = "Запрос на создание или редактирование задачи")
+public class TaskRequestDto implements RequestEntity {
+
+    @Schema(description = "Заголовок задачи (до 200 символов)", example = "Подготовить отчёт",
+            requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 200)
+    private String title;
+
+    @Schema(description = "Описание: что требуется сделать", example = "Собрать метрики за квартал",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private String description;
+
+    @Schema(description = "Статус; при создании по умолчанию BACKLOG, при редактировании не меняется, если не указан",
+            example = "BACKLOG", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private TaskStatus status;
+
+    @Schema(description = "Дедлайн (ISO-8601, UTC); отсутствие значения снимает дедлайн",
+            example = "2026-11-01T00:00:00Z", format = "date-time", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private Instant dueDate;
+}

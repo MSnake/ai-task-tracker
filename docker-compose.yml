@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ai-task-tracker-postgres
+    environment:
+      POSTGRES_DB: tasktracker
+      POSTGRES_USER: ${DB_USER:-tasktracker}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Задайте переменную окружения DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - tasktracker-data:/var/lib/postgresql/data
+
+volumes:
+  tasktracker-data:

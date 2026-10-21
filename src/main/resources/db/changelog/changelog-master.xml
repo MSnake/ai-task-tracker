@@ -7,5 +7,6 @@
 
     <property name="now" value="(extract(epoch from now()) * 1000)::bigint" dbms="postgresql"/>
 
-    <include file="db/changelog/init/changelog-1.0-create_table-calculation_history.xml"/>
+    <include file="db/changelog/init/changelog-1.0-create_table-task.xml"/>
+    <include file="db/changelog/init/changelog-1.1-create_table-task_question.xml"/>
 </databaseChangeLog>

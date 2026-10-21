@@ -1,0 +1,4 @@
+# Локальный профиль: пароль БД берётся из переменной окружения DB_PASSWORD
+logging:
+  level:
+    com.tgu.tasktracker: DEBUG

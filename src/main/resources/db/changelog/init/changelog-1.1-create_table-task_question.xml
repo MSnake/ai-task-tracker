@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="changelog-1.1-create_table-task_question" author="tasktracker">
+        <comment>Таблица вопросов агента к человеку и ответов на них</comment>
+        <createTable tableName="task_question" remarks="Вопросы агента к человеку и ответы">
+            <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор вопроса">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="task_id" type="uuid" remarks="Идентификатор задачи">
+                <constraints nullable="false" foreignKeyName="fk_task_question_task"
+                             references="task(id)" deleteCascade="true"/>
+            </column>
+            <column name="text" type="text" remarks="Текст вопроса">
+                <constraints nullable="false"/>
+            </column>
+            <column name="answer" type="text" remarks="Текст ответа, может быть пустым"/>
+            <column name="answer_time" type="bigint" remarks="Время ответа (epoch ms), может быть пустым"/>
+            <column name="create_time" type="bigint" defaultValueComputed="${now}" remarks="Время создания (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="create_user" type="varchar(64)" defaultValue="system" remarks="Кто создал запись">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_time" type="bigint" defaultValueComputed="${now}" remarks="Время изменения (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_user" type="varchar(64)" defaultValue="system" remarks="Кто изменил запись">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="task_question" indexName="idx_task_question_task_id">
+            <column name="task_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="task_question"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

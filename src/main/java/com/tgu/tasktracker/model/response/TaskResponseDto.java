@@ -1,0 +1,70 @@
+package com.tgu.tasktracker.model.response;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.tgu.tasktracker.dao.model.type.TaskIconType;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.experimental.SuperBuilder;
+
+/**
+ * Задача (в списке — со счётчиками вопросов, в карточке — с журналом вопросов).
+ */
+@Getter
+@Setter
+@SuperBuilder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "Задача")
+public class TaskResponseDto implements ResponseEntity {
+
+    @Schema(description = "Идентификатор задачи", accessMode = Schema.AccessMode.READ_ONLY)
+    private UUID id;
+
+    @Schema(description = "Заголовок", example = "Подготовить отчёт")
+    private String title;
+
+    @Schema(description = "Описание", example = "Собрать метрики за квартал")
+    private String description;
+
+    @Schema(description = "Статус", example = "BACKLOG")
+    private TaskStatus status;
+
+    @Schema(description = "Тип иконки", example = "DEFAULT")
+    private TaskIconType iconType;
+
+    @Schema(description = "Эмодзи-иконка (для типа EMOJI)", example = "🚀")
+    private String iconEmoji;
+
+    @Schema(description = "Адрес картинки-иконки (для типа IMAGE)", example = "/api/v1/task/0b6f.../icon")
+    private String iconUrl;
+
+    @Schema(description = "Дедлайн", format = "date-time")
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    private Instant dueDate;
+
+    @Schema(description = "Количество вопросов", accessMode = Schema.AccessMode.READ_ONLY)
+    private Long questionsCount;
+
+    @Schema(description = "Количество вопросов без ответа", accessMode = Schema.AccessMode.READ_ONLY)
+    private Long unansweredQuestionsCount;
+
+    @Schema(description = "Журнал вопросов-ответов (только в карточке задачи)")
+    private List<TaskQuestionResponseDto> questions;
+
+    @Schema(description = "Время создания", accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    private Instant createTime;
+
+    @Schema(description = "Время последнего изменения", accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    private Instant lastModifyTime;
+}

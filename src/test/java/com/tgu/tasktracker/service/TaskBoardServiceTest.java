@@ -1,0 +1,425 @@
+package com.tgu.tasktracker.service;
+
+import static com.tgu.tasktracker.TestHelper.QUESTION_ID;
+import static com.tgu.tasktracker.TestHelper.TASK_ID;
+import static com.tgu.tasktracker.TestHelper.createTestQuestion;
+import static com.tgu.tasktracker.TestHelper.createTestTask;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.UUID;
+
+import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
+import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
+import com.tgu.tasktracker.dao.model.type.TaskIconType;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.exception.NotFoundException;
+import com.tgu.tasktracker.exception.ValidationException;
+import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
+import com.tgu.tasktracker.service.entity.TaskEntityService;
+import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
+import com.tgu.tasktracker.utils.validator.IconValidator;
+import com.tgu.tasktracker.utils.validator.QuestionTextValidator;
+import com.tgu.tasktracker.utils.validator.TaskValidator;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+@SpringJUnitConfig(classes = {TaskBoardService.class, TaskEntityMapperImpl.class, TaskValidator.class,
+        QuestionTextValidator.class, IconValidator.class, AppProperties.class})
+@DisplayName("Класс TaskBoardService")
+class TaskBoardServiceTest {
+
+    @Autowired
+    private TaskBoardService service;
+
+    @MockitoBean
+    private TaskEntityService taskService;
+
+    @MockitoBean
+    private TaskQuestionEntityService questionService;
+
+    @BeforeEach
+    void setUp() {
+        when(taskService.update(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(taskService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(questionService.update(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(questionService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(taskService.touch(any())).thenReturn(Mono.empty());
+    }
+
+    private void givenTask(TaskStatus status) {
+        when(taskService.getById(TASK_ID)).thenReturn(Mono.just(createTestTask(status)));
+        when(taskService.getLightById(TASK_ID)).thenReturn(Mono.just(createTestTask(status)));
+    }
+
+    private void givenNoTask() {
+        NotFoundException notFound = new NotFoundException("Task not found", "Задача не найдена");
+        when(taskService.getById(TASK_ID)).thenReturn(Mono.error(notFound));
+        when(taskService.getLightById(TASK_ID)).thenReturn(Mono.error(notFound));
+    }
+
+    @Nested
+    @DisplayName("Создание задачи")
+    class Create {
+
+        @Test
+        @DisplayName("Статус по умолчанию BACKLOG и иконка по умолчанию")
+        void testOk() {
+            TaskEntity input = TaskEntity.builder().title("Новая").build();
+
+            StepVerifier.create(service.createTask(input))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.BACKLOG
+                            && t.getIconType() == TaskIconType.DEFAULT && t.getId() == null)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Явно указанный статус сохраняется")
+        void testExplicitStatus() {
+            TaskEntity input = TaskEntity.builder().title("Новая").status(TaskStatus.DEVELOP).build();
+
+            StepVerifier.create(service.createTask(input))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.DEVELOP)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Пустой заголовок")
+        void testBlankTitle() {
+            StepVerifier.create(service.createTask(TaskEntity.builder().title("  ").build()))
+                    .expectErrorMatches(e -> e instanceof ValidationException v
+                            && v.getUserMessage().equals("Заголовок задачи обязателен"))
+                    .verify();
+
+            verify(taskService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Заголовок длиннее 200 символов")
+        void testLongTitle() {
+            StepVerifier.create(service.createTask(TaskEntity.builder().title("x".repeat(201)).build()))
+                    .expectError(ValidationException.class)
+                    .verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Список и карточка")
+    class Read {
+
+        @Test
+        @DisplayName("Список со счётчиками вопросов")
+        void testList() {
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(createTestTask(TaskStatus.BACKLOG)));
+            when(questionService.countByTask()).thenReturn(Flux.just(new TaskQuestionCount(TASK_ID, 3, 2)));
+
+            StepVerifier.create(service.listTasks(null))
+                    .expectNextMatches(s -> s.questionsCount() == 3 && s.unansweredCount() == 2)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Задача без вопросов имеет нулевые счётчики")
+        void testListNoQuestions() {
+            when(taskService.findAllLight(TaskStatus.DONE)).thenReturn(Flux.just(createTestTask(TaskStatus.DONE)));
+            when(questionService.countByTask()).thenReturn(Flux.empty());
+
+            StepVerifier.create(service.listTasks(TaskStatus.DONE))
+                    .expectNextMatches(s -> s.questionsCount() == 0 && s.unansweredCount() == 0)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Карточка с вопросами")
+        void testGet() {
+            givenTask(TaskStatus.BACKLOG);
+            when(questionService.findByTaskId(TASK_ID)).thenReturn(Flux.just(createTestQuestion(null)));
+
+            StepVerifier.create(service.getTask(TASK_ID))
+                    .expectNextMatches(d -> d.questions().size() == 1 && d.task().getId().equals(TASK_ID))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Неизвестная задача -> 404")
+        void testGetNotFound() {
+            givenNoTask();
+            when(questionService.findByTaskId(TASK_ID)).thenReturn(Flux.empty());
+
+            StepVerifier.create(service.getTask(TASK_ID)).expectError(NotFoundException.class).verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Редактирование и статус")
+    class Update {
+
+        @Test
+        @DisplayName("PUT меняет поля, но не иконку; пустой статус не затирает текущий")
+        void testUpdate() {
+            TaskEntity existing = createTestTask(TaskStatus.DEVELOP);
+            existing.setIconType(TaskIconType.EMOJI);
+            existing.setIconEmoji("🚀");
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+            TaskEntity source = TaskEntity.builder().title("Новое имя").description("Новое описание").build();
+
+            StepVerifier.create(service.updateTask(TASK_ID, source))
+                    .expectNextMatches(t -> t.getTitle().equals("Новое имя")
+                            && t.getDescription().equals("Новое описание")
+                            && t.getStatus() == TaskStatus.DEVELOP
+                            && t.getIconType() == TaskIconType.EMOJI && t.getDueDate() == null)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("PUT с пустым заголовком")
+        void testUpdateBlankTitle() {
+            givenTask(TaskStatus.BACKLOG);
+
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("").build()))
+                    .expectError(ValidationException.class)
+                    .verify();
+            verify(taskService, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("Смена статуса на любой, в том числе перескоком")
+        void testChangeStatus() {
+            givenTask(TaskStatus.BACKLOG);
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.CHECKING))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.CHECKING)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Из REVISION в любой статус")
+        void testChangeFromRevision() {
+            givenTask(TaskStatus.REVISION);
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.ANALYSE))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.ANALYSE)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Статус не указан")
+        void testChangeStatusNull() {
+            StepVerifier.create(service.changeStatus(TASK_ID, null)).expectError(ValidationException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Статус неизвестной задачи -> 404")
+        void testChangeStatusNotFound() {
+            givenNoTask();
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE)).expectError(NotFoundException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Частичное обновление меняет только заданные поля")
+        void testPatch() {
+            givenTask(TaskStatus.BACKLOG);
+
+            StepVerifier.create(service.patchTask(TASK_ID, null, "Другое описание", null))
+                    .expectNextMatches(t -> t.getTitle().equals("Подготовить отчёт")
+                            && t.getDescription().equals("Другое описание"))
+                    .verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Удаление задачи")
+    class Delete {
+
+        @Test
+        void testOk() {
+            givenTask(TaskStatus.BACKLOG);
+            when(taskService.deleteById(TASK_ID)).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.deleteTask(TASK_ID)).verifyComplete();
+
+            verify(taskService).deleteById(TASK_ID);
+        }
+
+        @Test
+        @DisplayName("Неизвестная задача -> 404, удаление не вызывается")
+        void testNotFound() {
+            givenNoTask();
+
+            StepVerifier.create(service.deleteTask(TASK_ID)).expectError(NotFoundException.class).verify();
+            verify(taskService, never()).deleteById(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Иконка")
+    class Icon {
+
+        @Test
+        @DisplayName("Эмодзи")
+        void testEmoji() {
+            givenTask(TaskStatus.BACKLOG);
+
+            StepVerifier.create(service.setEmojiIcon(TASK_ID, "🚀"))
+                    .expectNextMatches(t -> t.getIconType() == TaskIconType.EMOJI && "🚀".equals(t.getIconEmoji()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Картинка")
+        void testImage() {
+            givenTask(TaskStatus.BACKLOG);
+
+            StepVerifier.create(service.setImageIcon(TASK_ID, "image/png", new byte[]{1, 2, 3}))
+                    .expectNextMatches(t -> t.getIconType() == TaskIconType.IMAGE
+                            && "image/png".equals(t.getIconContentType()) && t.getIconData().length == 3)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Недопустимый тип или размер")
+        void testInvalidImage() {
+            StepVerifier.create(service.setImageIcon(TASK_ID, "text/html", new byte[]{1}))
+                    .expectError(ValidationException.class).verify();
+            StepVerifier.create(service.setImageIcon(TASK_ID, "image/png", new byte[1024 * 1024 + 1]))
+                    .expectError(ValidationException.class).verify();
+            verify(taskService, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("Сброс к значению по умолчанию")
+        void testReset() {
+            TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
+            existing.setIconType(TaskIconType.IMAGE);
+            existing.setIconContentType("image/png");
+            existing.setIconData(new byte[]{1});
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.resetIcon(TASK_ID))
+                    .expectNextMatches(t -> t.getIconType() == TaskIconType.DEFAULT
+                            && t.getIconData() == null && t.getIconContentType() == null)
+                    .verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Журнал вопросов")
+    class Questions {
+
+        @Test
+        @DisplayName("Добавление вопроса обновляет время изменения задачи")
+        void testAddQuestion() {
+            givenTask(TaskStatus.DEVELOP);
+            TaskQuestionEntity input = TaskQuestionEntity.builder().text("Вопрос?").answer("подмена").build();
+
+            StepVerifier.create(service.addQuestion(TASK_ID, input))
+                    .expectNextMatches(q -> q.getTaskId().equals(TASK_ID) && q.getAnswer() == null)
+                    .verifyComplete();
+
+            verify(taskService).touch(TASK_ID);
+        }
+
+        @Test
+        @DisplayName("Пустой текст вопроса")
+        void testAddBlankQuestion() {
+            StepVerifier.create(service.addQuestion(TASK_ID, TaskQuestionEntity.builder().text(" ").build()))
+                    .expectError(ValidationException.class).verify();
+            verify(questionService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Вопрос к неизвестной задаче -> 404")
+        void testAddQuestionNotFound() {
+            givenNoTask();
+
+            StepVerifier.create(service.addQuestion(TASK_ID, TaskQuestionEntity.builder().text("Вопрос?").build()))
+                    .expectError(NotFoundException.class).verify();
+            verify(questionService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Ответ сохраняется со временем, задача обновляется")
+        void testAnswer() {
+            givenTask(TaskStatus.REVISION);
+            when(questionService.getByIdAndTaskId(QUESTION_ID, TASK_ID)).thenReturn(Mono.just(createTestQuestion(null)));
+
+            StepVerifier.create(service.setAnswer(TASK_ID, QUESTION_ID, "PDF"))
+                    .expectNextMatches(q -> "PDF".equals(q.getAnswer()) && q.getAnswerTime() != null)
+                    .verifyComplete();
+
+            verify(taskService).touch(TASK_ID);
+        }
+
+        @Test
+        @DisplayName("Пустой ответ")
+        void testBlankAnswer() {
+            StepVerifier.create(service.setAnswer(TASK_ID, QUESTION_ID, ""))
+                    .expectError(ValidationException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Ответ на неизвестный вопрос -> 404")
+        void testAnswerQuestionNotFound() {
+            givenTask(TaskStatus.BACKLOG);
+            when(questionService.getByIdAndTaskId(any(), any()))
+                    .thenReturn(Mono.error(new NotFoundException("Question not found", "Вопрос не найден")));
+
+            StepVerifier.create(service.setAnswer(TASK_ID, UUID.randomUUID(), "PDF"))
+                    .expectError(NotFoundException.class).verify();
+            verify(taskService, never()).touch(any());
+        }
+
+        @Test
+        @DisplayName("Удаление ответа оставляет вопрос")
+        void testDeleteAnswer() {
+            givenTask(TaskStatus.BACKLOG);
+            when(questionService.getByIdAndTaskId(QUESTION_ID, TASK_ID)).thenReturn(Mono.just(createTestQuestion("PDF")));
+
+            StepVerifier.create(service.deleteAnswer(TASK_ID, QUESTION_ID))
+                    .expectNextMatches(q -> q.getAnswer() == null && q.getAnswerTime() == null
+                            && q.getText() != null)
+                    .verifyComplete();
+
+            verify(questionService, never()).deleteByIdAndTaskId(any(), any());
+            verify(taskService).touch(TASK_ID);
+        }
+
+        @Test
+        @DisplayName("Удаление вопроса обновляет задачу")
+        void testDeleteQuestion() {
+            givenTask(TaskStatus.BACKLOG);
+            when(questionService.deleteByIdAndTaskId(QUESTION_ID, TASK_ID)).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.deleteQuestion(TASK_ID, QUESTION_ID)).verifyComplete();
+
+            verify(questionService).deleteByIdAndTaskId(QUESTION_ID, TASK_ID);
+            verify(taskService).touch(TASK_ID);
+        }
+
+        @Test
+        @DisplayName("Неотвеченные вопросы")
+        void testUnanswered() {
+            givenTask(TaskStatus.BACKLOG);
+            when(questionService.findUnansweredByTaskId(TASK_ID)).thenReturn(Flux.just(createTestQuestion(null)));
+
+            StepVerifier.create(service.getUnansweredQuestions(TASK_ID))
+                    .expectNextMatches(q -> q.getAnswer() == null)
+                    .verifyComplete();
+        }
+    }
+}
