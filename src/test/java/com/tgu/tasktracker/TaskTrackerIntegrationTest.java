@@ -1,0 +1,148 @@
+package com.tgu.tasktracker;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Instant;
+import java.util.List;
+
+import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
+import com.tgu.tasktracker.dao.model.type.TaskIconType;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.exception.NotFoundException;
+import com.tgu.tasktracker.mcp.TaskMcpTools;
+import com.tgu.tasktracker.model.response.TaskQuestionResponseDto;
+import com.tgu.tasktracker.model.response.TaskResponseDto;
+import com.tgu.tasktracker.service.TaskBoardService;
+import com.tgu.tasktracker.service.TaskDetails;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import reactor.test.StepVerifier;
+
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@DisplayName("Интеграционный тест с PostgreSQL (миграции, сценарий вопроса агента)")
+class TaskTrackerIntegrationTest {
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.r2dbc.url", () -> "r2dbc:postgresql://" + POSTGRES.getHost() + ":"
+                + POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT) + "/" + POSTGRES.getDatabaseName());
+        registry.add("spring.r2dbc.username", POSTGRES::getUsername);
+        registry.add("spring.r2dbc.password", POSTGRES::getPassword);
+        registry.add("spring.liquibase.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.liquibase.user", POSTGRES::getUsername);
+        registry.add("spring.liquibase.password", POSTGRES::getPassword);
+    }
+
+    @Autowired
+    private TaskBoardService boardService;
+
+    @Autowired
+    private TaskMcpTools mcpTools;
+
+    @Test
+    @DisplayName("ask_question -> record_answer -> move_task(REVISION) через MCP-инструменты")
+    void testAgentScenario() {
+        TaskResponseDto task = mcpTools.createTask("Интеграция", "Описание", "2026-11-01");
+        assertEquals(TaskStatus.BACKLOG, task.getStatus());
+        assertEquals(TaskIconType.DEFAULT, task.getIconType());
+        assertEquals(Instant.parse("2026-11-01T00:00:00Z"), task.getDueDate());
+
+        String taskId = task.getId().toString();
+        TaskMcpTools.AskQuestionResult asked = mcpTools.askQuestion(taskId, "Какой формат?");
+        String questionId = asked.questionId().toString();
+        assertNull(asked.question().getAnswer());
+
+        TaskResponseDto afterAsk = mcpTools.getTask(taskId);
+        assertEquals(1L, afterAsk.getUnansweredQuestionsCount());
+        assertTrue(afterAsk.getLastModifyTime().compareTo(task.getLastModifyTime()) >= 0);
+
+        mcpTools.moveTask(taskId, "REVISION");
+        List<TaskResponseDto> revision = mcpTools.listTasks("REVISION");
+        assertTrue(revision.stream().anyMatch(t -> t.getId().equals(task.getId())));
+        assertEquals(1, mcpTools.getUnansweredQuestions(taskId).size());
+
+        TaskQuestionResponseDto answered = mcpTools.recordAnswer(taskId, questionId, "PDF");
+        assertEquals("PDF", answered.getAnswer());
+        assertNotNull(answered.getAnswerTime());
+        assertEquals(0, mcpTools.getUnansweredQuestions(taskId).size());
+        assertEquals(0L, mcpTools.getTask(taskId).getUnansweredQuestionsCount());
+    }
+
+    @Test
+    @DisplayName("Картинка-иконка хранится в БД, а список/карточка её не загружают")
+    void testIcon() {
+        TaskEntity created = boardService.createTask(TaskEntity.builder().title("С иконкой").build()).block();
+        assertNotNull(created);
+
+        boardService.setImageIcon(created.getId(), "image/png", new byte[]{1, 2, 3}).block();
+
+        TaskEntity full = boardService.getIcon(created.getId()).block();
+        assertNotNull(full);
+        assertEquals(TaskIconType.IMAGE, full.getIconType());
+        assertEquals(3, full.getIconData().length);
+
+        TaskDetails details = boardService.getTask(created.getId()).block();
+        assertNotNull(details);
+        assertEquals(TaskIconType.IMAGE, details.task().getIconType());
+        assertNull(details.task().getIconData());
+
+        boardService.resetIcon(created.getId()).block();
+        TaskEntity reset = boardService.getIcon(created.getId()).block();
+        assertNotNull(reset);
+        assertEquals(TaskIconType.DEFAULT, reset.getIconType());
+        assertNull(reset.getIconData());
+    }
+
+    @Test
+    @DisplayName("Редактирование не затирает иконку; удаление ответа и вопроса; каскад при удалении задачи")
+    void testEditAndCascade() {
+        TaskEntity created = boardService.createTask(TaskEntity.builder().title("Каскад").build()).block();
+        assertNotNull(created);
+        boardService.setEmojiIcon(created.getId(), "🚀").block();
+
+        TaskEntity edited = boardService.updateTask(created.getId(),
+                TaskEntity.builder().title("Каскад 2").description("d").dueDate(Instant.parse("2026-12-01T00:00:00Z")).build())
+                .block();
+        assertNotNull(edited);
+        assertEquals("Каскад 2", edited.getTitle());
+        assertEquals(TaskIconType.EMOJI, edited.getIconType());
+        assertEquals(TaskStatus.BACKLOG, edited.getStatus());
+
+        TaskQuestionEntity question = boardService.addQuestion(created.getId(),
+                TaskQuestionEntity.builder().text("Вопрос?").build()).block();
+        assertNotNull(question);
+        boardService.setAnswer(created.getId(), question.getId(), "Ответ").block();
+        TaskQuestionEntity noAnswer = boardService.deleteAnswer(created.getId(), question.getId()).block();
+        assertNotNull(noAnswer);
+        assertNull(noAnswer.getAnswer());
+        assertNull(noAnswer.getAnswerTime());
+        assertEquals("Вопрос?", noAnswer.getText());
+
+        boardService.deleteQuestion(created.getId(), question.getId()).block();
+        assertEquals(0, boardService.getTask(created.getId()).block().questions().size());
+
+        boardService.addQuestion(created.getId(), TaskQuestionEntity.builder().text("Ещё?").build()).block();
+        boardService.deleteTask(created.getId()).block();
+
+        StepVerifier.create(boardService.getTask(created.getId())).expectError(NotFoundException.class).verify();
+        StepVerifier.create(boardService.getUnansweredQuestions(created.getId()))
+                .expectError(NotFoundException.class).verify();
+    }
+}
