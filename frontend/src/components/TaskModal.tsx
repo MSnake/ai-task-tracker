@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { useSaveTask, useTask, useTaskActions } from '../hooks';
 import { formatDateTime, formatDueDate } from '../utils/format';
+import { AgentPanel } from './AgentPanel';
 import { ArtifactList } from './ArtifactList';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Markdown } from './Markdown';
@@ -111,6 +112,7 @@ export function TaskModal({ taskId, onClose }: Props) {
                 <h2 className="dialog__title">{task.title}</h2>
                 <span className="chip">{STATUS_TITLES[task.status]}</span>
                 <ModeBadge manual={task.manual} />
+                <AgentPanel task={task} />
               </div>
             </header>
             <dl className="task-view__meta">

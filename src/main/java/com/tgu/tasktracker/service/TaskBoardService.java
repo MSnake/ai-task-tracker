@@ -72,6 +72,7 @@ public class TaskBoardService {
             task.setId(null);
             task.setStatus(Objects.isNull(task.getStatus()) ? TaskStatus.BACKLOG : task.getStatus());
             task.setManual(Boolean.TRUE.equals(task.getManual()));
+            clearAgentIfManual(task);
             resetIconFields(task);
             return taskService.create(task);
         }).doOnSuccess(saved -> log.info("Создана задача {} со статусом {}", saved.getId(), saved.getStatus()))
@@ -109,10 +110,20 @@ public class TaskBoardService {
     public Mono<TaskEntity> updateTask(UUID taskId, TaskEntity source) {
         return taskService.getById(taskId).flatMap(target -> {
             taskMapper.patchEntityFromEntity(source, target);
+            clearAgentIfManual(target);
             taskValidator.validate(target);
             return taskService.update(target);
         }).doOnSuccess(saved -> log.info("Обновлена задача {}", taskId))
                 .doOnError(e -> log.error("Не удалось обновить задачу {}: {}", taskId, e.getMessage()));
+    }
+
+    /**
+     * У задач с меткой Manual агента нет: при создании или переводе в Manual выбор агента сбрасывается.
+     */
+    private void clearAgentIfManual(TaskEntity task) {
+        if (Boolean.TRUE.equals(task.getManual())) {
+            task.setAgent(null);
+        }
     }
 
     /**

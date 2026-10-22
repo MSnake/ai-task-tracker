@@ -55,6 +55,32 @@ public class AgentProcessStarter {
         return name;
     }
 
+    /**
+     * Установлен ли исполняемый файл локально (в PATH или по указанному пути).
+     */
+    public boolean isAvailable(String executable) {
+        return isAvailable(executable, pathDirs(), isWindows());
+    }
+
+    static boolean isAvailable(String name, List<Path> pathDirs, boolean windows) {
+        if (name.contains("/") || name.contains("\\")) {
+            return Files.isRegularFile(Path.of(name));
+        }
+        List<String> names = new ArrayList<>();
+        if (windows) {
+            WINDOWS_EXTENSIONS.forEach(extension -> names.add(name + extension));
+            if (WINDOWS_EXTENSIONS.stream().anyMatch(name.toLowerCase(Locale.ROOT)::endsWith)) {
+                names.add(name);
+            }
+        } else {
+            names.add(name);
+        }
+        return pathDirs.stream().anyMatch(dir -> names.stream().anyMatch(candidate -> {
+            Path file = dir.resolve(candidate);
+            return Files.isRegularFile(file) && (windows || Files.isExecutable(file));
+        }));
+    }
+
     private List<Path> pathDirs() {
         String path = System.getenv("PATH");
         if (Objects.isNull(path) || path.isBlank()) {

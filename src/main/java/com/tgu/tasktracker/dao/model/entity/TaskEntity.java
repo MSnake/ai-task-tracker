@@ -61,6 +61,10 @@ public class TaskEntity extends BaseEntity {
     @Column("manual")
     private Boolean manual;
 
+    /** Поле БД - agent. Идентификатор агента исполнения; пусто - агент по умолчанию. */
+    @Column("agent")
+    private String agent;
+
     /** Поле БД - due_date. */
     @Column("due_date")
     private Instant dueDate;

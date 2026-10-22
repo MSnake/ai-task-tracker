@@ -22,6 +22,7 @@ export interface Task {
   dueDate?: string | null;
   questionsCount?: number | null;
   manual?: boolean | null;
+  agent?: string | null;
   unansweredQuestionsCount?: number | null;
   questions?: Question[] | null;
   solution?: string | null;
@@ -33,6 +34,7 @@ export interface Task {
 export interface TaskInput {
   title: string;
   manual?: boolean;
+  agent?: string;
   solution?: string;
   description?: string;
   dueDate?: string | null;
@@ -59,6 +61,13 @@ export interface Artifact {
   url: string;
   viewUrl?: string | null;
   createTime: string;
+}
+
+/** Агент, установленный локально. */
+export interface AgentInfo {
+  id: string;
+  name: string;
+  isDefault: boolean;
 }
 
 export interface AgentRun {

@@ -42,10 +42,22 @@ app:
     max-per-task: 50
   agent:
     enabled: true
-    # команда запуска агента без shell; {prompt} заменяется заданием (на Windows для pi: pi.cmd)
-    command:
-      - pi
-      - -p
-      - "{prompt}"
+    # агент по умолчанию; если он не установлен локально, берётся первый доступный из profiles
+    default-id: pi
+    # известные агенты (команда без shell, {prompt} заменяется заданием); доступны те, что найдены в PATH
+    # на Windows имена с расширением не нужны: pi -> pi.cmd подбирается автоматически
+    profiles:
+      - id: pi
+        name: pi
+        command: [pi, -p, "{prompt}"]
+      - id: opencode
+        name: OpenCode
+        command: [opencode, run, "{prompt}"]
+      - id: claude
+        name: Claude Code
+        command: [claude, -p, "{prompt}"]
+      - id: codex
+        name: Codex
+        command: [codex, exec, "{prompt}"]
     working-dir: .
     log-dir: logs/agent

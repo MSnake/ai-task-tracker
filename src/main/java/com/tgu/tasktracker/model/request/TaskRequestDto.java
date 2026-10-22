@@ -38,6 +38,10 @@ public class TaskRequestDto implements RequestEntity {
             example = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Boolean manual;
 
+    @Schema(description = "Идентификатор агента исполнения; при редактировании не меняется, если не указан",
+            example = "pi", requiredMode = Schema.RequiredMode.NOT_REQUIRED, maxLength = 32)
+    private String agent;
+
     @Schema(description = "Дедлайн (ISO-8601, UTC); отсутствие значения снимает дедлайн",
             example = "2026-11-01T00:00:00Z", format = "date-time", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Instant dueDate;

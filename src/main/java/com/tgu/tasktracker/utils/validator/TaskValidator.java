@@ -15,6 +15,9 @@ public class TaskValidator implements DefaultPayloadValidator<TaskEntity> {
     /** Максимальная длина заголовка. */
     public static final int MAX_TITLE_LENGTH = 200;
 
+    /** Максимальная длина идентификатора агента. */
+    public static final int MAX_AGENT_LENGTH = 32;
+
     @Override
     public void validate(TaskEntity task) {
         if (!StringUtils.hasText(task.getTitle())) {
@@ -27,6 +30,10 @@ public class TaskValidator implements DefaultPayloadValidator<TaskEntity> {
         if (task.getTitle().length() > MAX_TITLE_LENGTH) {
             throw new ValidationException("Task title is too long: " + task.getTitle().length(),
                     "Заголовок задачи не должен быть длиннее " + MAX_TITLE_LENGTH + " символов");
+        }
+        if (StringUtils.hasText(task.getAgent()) && !task.getAgent().matches("[A-Za-z0-9_.-]{1," + MAX_AGENT_LENGTH + "}")) {
+            throw new ValidationException("Task agent id is invalid: " + task.getAgent(),
+                    "Идентификатор агента должен состоять из латиницы, цифр и знаков _ . - (до " + MAX_AGENT_LENGTH + " символов)");
         }
     }
 }

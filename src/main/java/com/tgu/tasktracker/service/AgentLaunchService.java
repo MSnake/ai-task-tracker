@@ -23,7 +23,7 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * Запуск ИИ-агентов для работы над задачами. Команда берётся только из конфигурации {@code app.agent.command},
+ * Запуск ИИ-агентов для работы над задачами. Команда берётся только из конфигурации {@code app.agent.profiles},
  * в неё подставляется задание; пользовательский ввод в команду не попадает (только UUID задачи).
  */
 @Slf4j
@@ -50,7 +50,7 @@ public class AgentLaunchService {
      */
     public Mono<AgentRunResponseDto> runForTask(UUID taskId) {
         return boardService.getTaskForAgent(taskId)
-                .flatMap(task -> launch(taskId, properties.getAgent().getTaskPrompt()
+                .flatMap(task -> launch(taskId, task.getAgent(), properties.getAgent().getTaskPrompt()
                         .replace(TASK_PLACEHOLDER, taskId.toString())));
     }
 
@@ -58,20 +58,35 @@ public class AgentLaunchService {
      * Запускает агента для всех задач без метки Manual.
      */
     public Mono<AgentRunResponseDto> runForAll() {
-        return Mono.defer(() -> launch(ALL, properties.getAgent().getAllPrompt()));
+        return Mono.defer(() -> launch(ALL, null, properties.getAgent().getAllPrompt()));
     }
 
-    private Mono<AgentRunResponseDto> launch(UUID key, String prompt) {
-        return Mono.fromCallable(() -> start(key, prompt))
+    /**
+     * Агенты из конфигурации, которые установлены локально (в порядке конфигурации).
+     */
+    public Mono<List<AppProperties.Profile>> listAvailable() {
+        return Mono.fromCallable(this::availableProfiles).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
+     * Идентификатор агента по умолчанию среди доступных: настроенный, иначе первый доступный; пусто, если агентов нет.
+     */
+    public Mono<String> defaultAgentId() {
+        return listAvailable().flatMap(available -> available.isEmpty()
+                ? Mono.<String>empty() : Mono.just(pickDefault(available).getId()));
+    }
+
+    private Mono<AgentRunResponseDto> launch(UUID key, String agentId, String prompt) {
+        return Mono.fromCallable(() -> start(key, agentId, prompt))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnSuccess(run -> log.info("Запущен агент: задача {}, pid {}, журнал {}", run.getTaskId(),
                         run.getPid(), run.getLogFile()))
                 .doOnError(e -> log.error("Не удалось запустить агента для {}: {}", key, e.getMessage()));
     }
 
-    private AgentRunResponseDto start(UUID key, String prompt) throws IOException {
+    private AgentRunResponseDto start(UUID key, String agentId, String prompt) throws IOException {
         AppProperties.Agent agent = properties.getAgent();
-        if (!agent.isEnabled() || agent.getCommand().isEmpty()) {
+        if (!agent.isEnabled()) {
             throw new ImpossibleOperationException("Agent launch is disabled", "Запуск агентов отключён в настройках");
         }
         synchronized (running) {
@@ -80,7 +95,8 @@ public class AgentLaunchService {
                 throw new ImpossibleOperationException("Agent is already running for " + key,
                         "Агент уже запущен и ещё работает");
             }
-            List<String> command = agent.getCommand().stream()
+            AppProperties.Profile profile = resolveProfile(agentId);
+            List<String> command = profile.getCommand().stream()
                     .map(part -> part.replace(PROMPT_PLACEHOLDER, prompt)).toList();
             Instant now = Instant.now();
             Path logFile = Path.of(agent.getLogDir(), "agent-" + (key.equals(ALL) ? "all" : key) + "-"
@@ -90,7 +106,7 @@ public class AgentLaunchService {
                 process = processStarter.start(command, Path.of(agent.getWorkingDir()), logFile);
             } catch (IOException e) {
                 throw new ImpossibleOperationException("Cannot start agent: " + e.getMessage(),
-                        "Не удалось запустить агента: проверьте команду app.agent.command");
+                        "Не удалось запустить агента: проверьте команду агента " + profile.getName() + " в app.agent.profiles");
             }
             running.put(key, process);
             return AgentRunResponseDto.builder()
@@ -100,5 +116,29 @@ public class AgentLaunchService {
                     .logFile(logFile.toString().replace(java.io.File.separatorChar, '/'))
                     .build();
         }
+    }
+
+    private List<AppProperties.Profile> availableProfiles() {
+        return properties.getAgent().getProfiles().stream()
+                .filter(profile -> !profile.getCommand().isEmpty()
+                        && processStarter.isAvailable(profile.getCommand().get(0)))
+                .toList();
+    }
+
+    /**
+     * Профиль выбранного агента; если он не задан или не установлен — агент по умолчанию.
+     */
+    private AppProperties.Profile resolveProfile(String agentId) {
+        List<AppProperties.Profile> available = availableProfiles();
+        return available.stream().filter(profile -> profile.getId().equals(agentId)).findFirst()
+                .orElseGet(() -> pickDefault(available));
+    }
+
+    private AppProperties.Profile pickDefault(List<AppProperties.Profile> available) {
+        String defaultId = properties.getAgent().getDefaultId();
+        return available.stream().filter(profile -> profile.getId().equals(defaultId)).findFirst()
+                .or(() -> available.stream().findFirst())
+                .orElseThrow(() -> new ImpossibleOperationException("No agents installed locally",
+                        "Не найден ни один установленный агент (pi, opencode, claude, codex)"));
     }
 }

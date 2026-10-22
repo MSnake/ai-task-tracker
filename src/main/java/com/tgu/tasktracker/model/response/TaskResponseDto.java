@@ -56,6 +56,9 @@ public class TaskResponseDto implements ResponseEntity {
     @Schema(description = "Метка Manual: агентам запрещено брать задачу в работу", example = "false")
     private Boolean manual;
 
+    @Schema(description = "Выбранный для задачи агент исполнения; пусто - используется агент по умолчанию", example = "pi")
+    private String agent;
+
     @Schema(description = "Дедлайн", format = "date-time")
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant dueDate;

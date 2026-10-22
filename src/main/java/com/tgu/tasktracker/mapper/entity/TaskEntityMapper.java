@@ -40,6 +40,7 @@ public interface TaskEntityMapper extends BaseEntityMapper<TaskEntity> {
     @Mapping(target = "iconData", ignore = true)
     @Mapping(target = "status", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "manual", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+    @Mapping(target = "agent", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "solution", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void patchEntityFromEntity(TaskEntity source, @MappingTarget TaskEntity target);
 

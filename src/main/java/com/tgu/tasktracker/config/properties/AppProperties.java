@@ -4,7 +4,9 @@ import java.util.List;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
@@ -65,10 +67,15 @@ public class AppProperties {
         /** Разрешён ли запуск агентов из интерфейса. */
         private boolean enabled = true;
 
-        /**
-         * Команда запуска агента (без shell). Подстановки: {prompt} — задание агенту.
-         */
-        private List<String> command = List.of("pi", "-p", "{prompt}");
+        /** Идентификатор агента по умолчанию; если он не установлен локально, берётся первый доступный. */
+        private String defaultId = "pi";
+
+        /** Известные агенты; доступными считаются те, чей исполняемый файл найден в PATH. */
+        private List<Profile> profiles = List.of(
+                new Profile("pi", "pi", List.of("pi", "-p", "{prompt}")),
+                new Profile("opencode", "OpenCode", List.of("opencode", "run", "{prompt}")),
+                new Profile("claude", "Claude Code", List.of("claude", "-p", "{prompt}")),
+                new Profile("codex", "Codex", List.of("codex", "exec", "{prompt}")));
 
         /** Рабочий каталог агента. */
         private String workingDir = ".";
@@ -84,5 +91,24 @@ public class AppProperties {
         private String allPrompt = "Возьми в работу задачи без метки Manual в трекере задач через MCP-сервер "
                 + "task-tracker: вызови list_tasks и обработай задачи в статусах BACKLOG, ANALYSE, IN_PROGRESS, CHECKING "
                 + "по docs/agent-guide.md. Задачи с меткой Manual не трогай.";
+    }
+
+    /**
+     * Профиль агента: команда запуска без shell; подстановка {prompt} — задание агенту.
+     */
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Profile {
+
+        /** Идентификатор агента (хранится в задаче). */
+        private String id;
+
+        /** Название для интерфейса. */
+        private String name;
+
+        /** Команда запуска; первый элемент — исполняемый файл. */
+        private List<String> command;
     }
 }

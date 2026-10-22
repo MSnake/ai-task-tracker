@@ -4,8 +4,10 @@ import static com.tgu.tasktracker.TestHelper.TASK_ID;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.List;
 
 import com.tgu.tasktracker.config.ReactiveContextFilter;
+import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.handler.GlobalExceptionHandler;
 import com.tgu.tasktracker.model.response.AgentRunResponseDto;
@@ -35,6 +37,31 @@ class AgentControllerTest {
     private AgentRunResponseDto run(boolean forTask) {
         return AgentRunResponseDto.builder().taskId(forTask ? TASK_ID : null).pid(7L)
                 .startedAt(Instant.parse("2026-10-22T10:00:00Z")).logFile("logs/agent/a.log").build();
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/agent возвращает доступных агентов с отметкой по умолчанию")
+    void testListAgents() {
+        when(launchService.listAvailable()).thenReturn(Mono.just(List.of(
+                new AppProperties.Profile("pi", "pi", List.of("pi")),
+                new AppProperties.Profile("codex", "Codex", List.of("codex")))));
+        when(launchService.defaultAgentId()).thenReturn(Mono.just("pi"));
+
+        client.get().uri("/api/v1/agent").exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(2)
+                .jsonPath("$[0].id").isEqualTo("pi").jsonPath("$[0].isDefault").isEqualTo(true)
+                .jsonPath("$[1].id").isEqualTo("codex").jsonPath("$[1].isDefault").isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/agent без установленных агентов возвращает пустой список")
+    void testListAgentsEmpty() {
+        when(launchService.listAvailable()).thenReturn(Mono.just(List.of()));
+        when(launchService.defaultAgentId()).thenReturn(Mono.empty());
+
+        client.get().uri("/api/v1/agent").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.length()").isEqualTo(0);
     }
 
     @Test

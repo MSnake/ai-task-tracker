@@ -108,3 +108,26 @@ export function useRunAgent() {
     onError: (error) => notify(error instanceof Error ? error.message : 'Не удалось запустить агента'),
   });
 }
+
+/** Агенты, установленные локально (отмеченный isDefault — выбран по умолчанию). */
+export function useAgents() {
+  return useQuery({ queryKey: ['agents'], queryFn: api.listAgents, staleTime: 60_000 });
+}
+
+/** Сохраняет выбор агента исполнения в задаче. */
+export function useSetTaskAgent(task: Task) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (agent: string) =>
+      api.updateTask(task.id, {
+        title: task.title,
+        description: task.description ?? '',
+        dueDate: task.dueDate ?? null,
+        agent,
+      }),
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: TASKS_KEY });
+      client.invalidateQueries({ queryKey: taskKey(task.id) });
+    },
+  });
+}

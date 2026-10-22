@@ -2,6 +2,7 @@
 :root {
   --white: #ffffff;
   --gray: #eef1f4;
+  --gray-dark: #c4d3e6;
   --gray-line: #d3d8df;
   --gray-text: #5b626b;
   --blue: #5aa9ff;
@@ -304,8 +305,8 @@ textarea:focus-visible,
   width: max(10vw, 240px);
   display: flex;
   flex-direction: column;
-  background: var(--black);
-  color: var(--white);
+  background: var(--gray-dark);
+  color: var(--black);
   border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   box-shadow: var(--shadow-lg);
   transform: translateX(100%);
@@ -382,7 +383,7 @@ textarea:focus-visible,
 }
 
 .revision__empty {
-  color: color-mix(in srgb, var(--white) 70%, transparent);
+  color: var(--black);
   text-align: center;
   padding: 20px 0;
 }
@@ -917,4 +918,45 @@ textarea:focus-visible,
   object-fit: contain;
   border-radius: var(--radius);
   border: 1px solid var(--gray-line);
+}
+
+/* Выбор агента исполнения в карточке задачи */
+.agent-panel {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.agent-panel__select {
+  min-width: 140px;
+  padding: 4px 8px;
+  border: 1px solid var(--gray-line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--black);
+  font: inherit;
+}
+
+.agent-panel__select:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* Карточки на панели Revision: в тон панели, а не чисто белые */
+.revision .task-card {
+  background: color-mix(in srgb, var(--gray-dark) 35%, var(--white));
+  border-color: color-mix(in srgb, var(--gray-dark) 70%, var(--black));
+}
+
+.revision .task-card:hover {
+  background: color-mix(in srgb, var(--gray-dark) 20%, var(--white));
+  border-color: var(--blue);
+}
+
+.revision .task-card__questions {
+  background: color-mix(in srgb, var(--blue) 55%, var(--gray-dark));
+  color: var(--black);
 }

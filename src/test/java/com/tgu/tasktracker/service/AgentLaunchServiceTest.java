@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
@@ -38,7 +39,10 @@ class AgentLaunchServiceTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        properties.getAgent().setCommand(List.of("agent", "-p", "{prompt}"));
+        properties.getAgent().setProfiles(List.of(
+                new AppProperties.Profile("pi", "pi", List.of("pi", "-p", "{prompt}")),
+                new AppProperties.Profile("codex", "Codex", List.of("codex", "exec", "{prompt}"))));
+        when(starter.isAvailable(any())).thenReturn(true);
         service = new AgentLaunchService(properties, boardService, starter);
         when(process.pid()).thenReturn(4242L);
         when(process.isAlive()).thenReturn(true);
@@ -57,7 +61,7 @@ class AgentLaunchServiceTest {
 
         ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
         verify(starter).start(command.capture(), any(Path.class), any(Path.class));
-        assertEquals("agent", command.getValue().get(0));
+        assertEquals("pi", command.getValue().get(0));
         assertTrue(command.getValue().get(2).contains(TASK_ID.toString()));
         assertTrue(!command.getValue().get(2).contains("{"));
     }
@@ -105,6 +109,64 @@ class AgentLaunchServiceTest {
                 new NotFoundException("Task not found", "Задача не найдена")));
 
         StepVerifier.create(service.runForTask(TASK_ID)).expectError(NotFoundException.class).verify();
+    }
+
+    @Test
+    @DisplayName("Выбранный в задаче агент используется для запуска")
+    @SuppressWarnings("unchecked")
+    void testSelectedAgent() throws IOException {
+        TaskEntity task = createTestTask(TaskStatus.REVISION);
+        task.setAgent("codex");
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals(List.of("codex", "exec"), command.getValue().subList(0, 2));
+    }
+
+    @Test
+    @DisplayName("Агент задачи не установлен -> запускается агент по умолчанию pi")
+    @SuppressWarnings("unchecked")
+    void testSelectedAgentMissing() throws IOException {
+        TaskEntity task = createTestTask(TaskStatus.REVISION);
+        task.setAgent("codex");
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+        when(starter.isAvailable("codex")).thenReturn(false);
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals("pi", command.getValue().get(0));
+    }
+
+    @Test
+    @DisplayName("pi не установлен -> по умолчанию первый доступный агент")
+    void testDefaultFallback() {
+        when(starter.isAvailable("pi")).thenReturn(false);
+
+        StepVerifier.create(service.listAvailable())
+                .expectNextMatches(list -> list.size() == 1 && list.get(0).getId().equals("codex"))
+                .verifyComplete();
+        StepVerifier.create(service.defaultAgentId()).expectNext("codex").verifyComplete();
+    }
+
+    @Test
+    @DisplayName("pi установлен -> он агент по умолчанию")
+    void testDefaultPi() {
+        StepVerifier.create(service.defaultAgentId()).expectNext("pi").verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Нет ни одного агента -> список пуст, запуск отклоняется")
+    void testNoAgents() {
+        when(starter.isAvailable(any())).thenReturn(false);
+
+        StepVerifier.create(service.listAvailable()).expectNext(List.of()).verifyComplete();
+        StepVerifier.create(service.defaultAgentId()).verifyComplete();
+        StepVerifier.create(service.runForAll()).expectError(ImpossibleOperationException.class).verify();
     }
 
     @Test

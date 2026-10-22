@@ -494,6 +494,38 @@ class TaskBoardServiceTest {
         }
 
         @Test
+        @DisplayName("Manual-задача создаётся без агента")
+        void testManualCreatedWithoutAgent() {
+            StepVerifier.create(service.createTask(TaskEntity.builder().title("Н").manual(true).agent("codex").build()))
+                    .expectNextMatches(t -> t.getAgent() == null)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("При переводе AI-задачи в Manual агент сбрасывается")
+        void testAgentClearedOnManual() {
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
+            existing.setAgent("codex");
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").manual(true).build()))
+                    .expectNextMatches(t -> t.getAgent() == null)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("AI-задача сохраняет выбранного агента")
+        void testAgentKeptForAi() {
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
+            existing.setManual(false);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").agent("codex").build()))
+                    .expectNextMatches(t -> "codex".equals(t.getAgent()))
+                    .verifyComplete();
+        }
+
+        @Test
         @DisplayName("Редактирование без поля manual не меняет метку")
         void testManualKept() {
             TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
