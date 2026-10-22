@@ -14,6 +14,7 @@ export interface TaskFormValues {
   title: string;
   description: string;
   manual: boolean;
+  solution: string;
   dueDate: string | null;
   icon: IconChange;
 }
@@ -35,6 +36,7 @@ const MODES: { mode: IconMode; label: string }[] = [
 
 /** Форма создания и редактирования задачи (заголовок, описание, дедлайн, иконка). */
 export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
+  const [solution, setSolution] = useState(task?.solution ?? '');
   const [manual, setManual] = useState(task?.manual ?? false);
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
@@ -106,7 +108,7 @@ export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
     setTitleError('');
     const icon = buildIcon();
     if (icon) {
-      onSubmit({ title: title.trim(), description, manual, dueDate: inputToDueDate(dueDate), icon });
+      onSubmit({ title: title.trim(), description, manual, solution, dueDate: inputToDueDate(dueDate), icon });
     }
   };
 
@@ -143,6 +145,15 @@ export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
           rows={4}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span className="field__label">Решение (Markdown)</span>
+        <textarea
+          className="input"
+          rows={5}
+          value={solution}
+          onChange={(event) => setSolution(event.target.value)}
         />
       </label>
       <label className="field">

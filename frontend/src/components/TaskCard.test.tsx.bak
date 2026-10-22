@@ -35,13 +35,15 @@ describe('TaskCard', () => {
     expect(screen.getByText('Дедлайн: 01.01.2020')).toHaveClass('task-card__due--overdue');
   });
 
-  it('показывает метку Manual только у помеченных задач', () => {
+  it('показывает голову человека (Manual) у помеченных и голову робота (AI) у остальных', () => {
     const { unmount } = renderCard(makeTask({ manual: true }));
-    expect(screen.getByText('Manual')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Manual' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'AI' })).not.toBeInTheDocument();
     unmount();
 
     renderCard(makeTask({ manual: false }));
-    expect(screen.queryByText('Manual')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'AI' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Manual' })).not.toBeInTheDocument();
   });
 
   it('показывает эмодзи вместо картинки', () => {

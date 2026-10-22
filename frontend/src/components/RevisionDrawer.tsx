@@ -9,10 +9,11 @@ export const REVISION_STORAGE_KEY = 'revisionOpen';
 interface Props {
   tasks: Task[];
   onOpen: (id: string) => void;
+  onRunAgent?: (id: string) => void;
 }
 
 /** Закреплённая справа панель «Revision» со шторкой: открывается и скрывается кликом по язычку. */
-export function RevisionDrawer({ tasks, onOpen }: Props) {
+export function RevisionDrawer({ tasks, onOpen, onRunAgent }: Props) {
   const [open, setOpen] = useState(() => localStorage.getItem(REVISION_STORAGE_KEY) === 'true');
   const { setNodeRef, isOver } = useDroppable({ id: 'REVISION' });
 
@@ -43,7 +44,7 @@ export function RevisionDrawer({ tasks, onOpen }: Props) {
         <div className="revision__list">
           {tasks.length === 0 && <div className="revision__empty">Нет задач</div>}
           {tasks.map((task) => (
-            <TaskCard key={task.id} task={task} onOpen={onOpen} showQuestions />
+            <TaskCard key={task.id} task={task} onOpen={onOpen} onRunAgent={onRunAgent} showQuestions />
           ))}
         </div>
       </div>

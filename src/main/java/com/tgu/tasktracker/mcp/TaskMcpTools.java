@@ -8,8 +8,10 @@ import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapper;
+import com.tgu.tasktracker.mapper.entity.TaskArtifactEntityMapper;
 import com.tgu.tasktracker.mapper.entity.TaskQuestionEntityMapper;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
+import com.tgu.tasktracker.model.response.TaskArtifactResponseDto;
 import com.tgu.tasktracker.model.response.TaskQuestionResponseDto;
 import com.tgu.tasktracker.model.response.TaskResponseDto;
 import com.tgu.tasktracker.service.TaskBoardService;
@@ -50,6 +52,7 @@ public class TaskMcpTools {
     private final TaskBoardService boardService;
     private final TaskEntityMapper taskMapper;
     private final TaskQuestionEntityMapper questionMapper;
+    private final TaskArtifactEntityMapper artifactMapper;
     private final TaskResultMapper resultMapper;
 
     /**
@@ -99,6 +102,44 @@ public class TaskMcpTools {
         UUID id = ParseUtils.parseUuid(taskId, "taskId");
         return await(boardService.getTaskForAgent(id).then(boardService.patchTask(id, title, description, ParseUtils.parseDueDate(dueDate)))
                 .map(taskMapper::entityToResponseDto));
+    }
+
+    @Tool(name = "set_solution", description = "Write the solution (result) of a task as Markdown text; it is shown "
+            + "in the task card section 'Solution'. Replaces the previous text; empty text clears it. "
+            + "Not allowed for Manual tasks.")
+    public TaskResponseDto setSolution(
+            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Solution text in Markdown") String markdown) {
+        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        return await(boardService.getTaskForAgent(id).then(boardService.setSolution(id, markdown))
+                .map(taskMapper::entityToResponseDto));
+    }
+
+    @Tool(name = "add_link", description = "Attach a link to a web resource (http/https) to the task as an artifact. "
+            + "Not allowed for Manual tasks.")
+    public TaskArtifactResponseDto addLink(
+            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Absolute http or https URL") String url,
+            @ToolParam(description = "Link title, defaults to the URL", required = false) String name) {
+        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        return await(boardService.getTaskForAgent(id).then(boardService.addLinkArtifact(id, url, name))
+                .map(artifactMapper::entityToResponseDto));
+    }
+
+    @Tool(name = "add_artifact", description = "Attach a file (document or image) to the task as an artifact. "
+            + "Allowed extensions: txt, md, json, csv, xml, yaml, pdf, doc(x), xls(x), ppt(x), zip, jpg, png, gif, "
+            + "webp, svg and similar; up to 10 MB. Pass text files with encoding 'text' (default) and binary "
+            + "files as base64. Not allowed for Manual tasks.")
+    public TaskArtifactResponseDto addArtifact(
+            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "File name with extension, e.g. report.md") String fileName,
+            @ToolParam(description = "File content: plain text or base64") String content,
+            @ToolParam(description = "'text' (default) or 'base64'", required = false) String encoding) {
+        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        byte[] data = ParseUtils.decodeContent(content, encoding);
+        return await(boardService.getTaskForAgent(id)
+                .then(boardService.addFileArtifact(id, fileName, null, data))
+                .map(artifactMapper::entityToResponseDto));
     }
 
     @Tool(name = "move_task", description = "Move a task to any status: BACKLOG, ANALYSE, DEVELOP, CHECKING, DONE, REVISION. "

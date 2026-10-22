@@ -9,23 +9,31 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.entity.TaskArtifactEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
+import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapper;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
+import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
+import com.tgu.tasktracker.utils.validator.ArtifactValidator;
 import com.tgu.tasktracker.utils.validator.IconPayload;
 import com.tgu.tasktracker.utils.validator.IconValidator;
 import com.tgu.tasktracker.utils.validator.QuestionTextValidator;
 import com.tgu.tasktracker.utils.validator.TaskValidator;
 
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,6 +54,9 @@ public class TaskBoardService {
 
     private final TaskEntityService taskService;
     private final TaskQuestionEntityService questionService;
+    private final TaskArtifactEntityService artifactService;
+    private final ArtifactValidator artifactValidator;
+    private final AppProperties properties;
     private final TaskEntityMapper taskMapper;
     private final TaskValidator taskValidator;
     private final QuestionTextValidator questionTextValidator;
@@ -86,8 +97,9 @@ public class TaskBoardService {
      * Задача с журналом вопросов.
      */
     public Mono<TaskDetails> getTask(UUID taskId) {
-        return Mono.zip(taskService.getLightById(taskId), questionService.findByTaskId(taskId).collectList())
-                .map(tuple -> new TaskDetails(tuple.getT1(), tuple.getT2()));
+        return Mono.zip(taskService.getLightById(taskId), questionService.findByTaskId(taskId).collectList(),
+                        artifactService.findLightByTaskId(taskId).collectList())
+                .map(tuple -> new TaskDetails(tuple.getT1(), tuple.getT2(), tuple.getT3()));
     }
 
     /**
@@ -278,6 +290,81 @@ public class TaskBoardService {
     }
 
     /**
+     * Записывает решение задачи (Markdown); пустое значение очищает решение.
+     */
+    @Transactional
+    public Mono<TaskEntity> setSolution(UUID taskId, String solution) {
+        return taskService.getById(taskId).flatMap(task -> {
+            task.setSolution(Objects.isNull(solution) ? "" : solution);
+            return taskService.update(task);
+        }).doOnSuccess(saved -> log.info("Записано решение задачи {}", taskId))
+                .doOnError(e -> log.error("Не удалось записать решение задачи {}: {}", taskId, e.getMessage()));
+    }
+
+    /**
+     * Прикладывает файл к задаче.
+     */
+    @Transactional
+    public Mono<TaskArtifactEntity> addFileArtifact(UUID taskId, String fileName, String contentType, byte[] data) {
+        return Mono.defer(() -> {
+            String name = cleanFileName(fileName);
+            artifactValidator.validateFile(name, data);
+            return checkArtifactLimit(taskId).then(Mono.defer(() -> artifactService.create(TaskArtifactEntity.builder()
+                    .taskId(taskId)
+                    .type(TaskArtifactType.FILE)
+                    .name(name)
+                    .contentType(safeContentType(contentType))
+                    .size((long) data.length)
+                    .data(data)
+                    .build())));
+        }).flatMap(saved -> taskService.touch(taskId).thenReturn(saved))
+                .doOnSuccess(saved -> log.info("К задаче {} приложен файл {}", taskId, saved.getName()))
+                .doOnError(e -> log.error("Не удалось приложить файл к задаче {}: {}", taskId, e.getMessage()));
+    }
+
+    /**
+     * Прикладывает ссылку на web-ресурс к задаче.
+     */
+    @Transactional
+    public Mono<TaskArtifactEntity> addLinkArtifact(UUID taskId, String url, String name) {
+        return Mono.defer(() -> {
+            artifactValidator.validateLink(url, name);
+            String trimmed = url.trim();
+            return checkArtifactLimit(taskId).then(Mono.defer(() -> artifactService.create(TaskArtifactEntity.builder()
+                    .taskId(taskId)
+                    .type(TaskArtifactType.LINK)
+                    .name(StringUtils.hasText(name) ? name.trim() : trimmed)
+                    .url(trimmed)
+                    .build())));
+        }).flatMap(saved -> taskService.touch(taskId).thenReturn(saved))
+                .doOnSuccess(saved -> log.info("К задаче {} добавлена ссылка {}", taskId, saved.getUrl()))
+                .doOnError(e -> log.error("Не удалось добавить ссылку к задаче {}: {}", taskId, e.getMessage()));
+    }
+
+    /**
+     * Удаляет артефакт задачи.
+     */
+    @Transactional
+    public Mono<Void> deleteArtifact(UUID taskId, UUID artifactId) {
+        return taskService.getLightById(taskId)
+                .then(artifactService.deleteByIdAndTaskId(artifactId, taskId))
+                .then(taskService.touch(taskId))
+                .doOnSuccess(v -> log.info("Удалён артефакт {} задачи {}", artifactId, taskId))
+                .doOnError(e -> log.error("Не удалось удалить артефакт {} задачи {}: {}", artifactId, taskId,
+                        e.getMessage()));
+    }
+
+    /**
+     * Файл-артефакт для скачивания; ссылки скачать нельзя.
+     */
+    public Mono<TaskArtifactEntity> getFileArtifact(UUID taskId, UUID artifactId) {
+        return artifactService.getByIdAndTaskId(artifactId, taskId)
+                .filter(artifact -> artifact.getType() == TaskArtifactType.FILE)
+                .switchIfEmpty(Mono.error(new ValidationException("Artifact is not a file: " + artifactId,
+                        "Вложение не является файлом")));
+    }
+
+    /**
      * Задача для работы агента: если задача помечена Manual, агентам её брать в работу запрещено.
      */
     public Mono<TaskEntity> getTaskForAgent(UUID taskId) {
@@ -305,6 +392,33 @@ public class TaskBoardService {
      */
     public Flux<TaskQuestionEntity> getUnansweredQuestions(UUID taskId) {
         return taskService.getLightById(taskId).thenMany(questionService.findUnansweredByTaskId(taskId));
+    }
+
+    private Mono<Void> checkArtifactLimit(UUID taskId) {
+        return taskService.getLightById(taskId)
+                .then(artifactService.findLightByTaskId(taskId).count())
+                .flatMap(count -> count >= properties.getArtifact().getMaxPerTask()
+                        ? Mono.<Void>error(new ValidationException("Too many artifacts: " + count,
+                        "Достигнут предел вложений у задачи"))
+                        : Mono.<Void>empty());
+    }
+
+    private String cleanFileName(String fileName) {
+        if (!StringUtils.hasText(fileName)) {
+            return fileName;
+        }
+        String normalized = fileName.replace('\\', '/');
+        return normalized.substring(normalized.lastIndexOf('/') + 1).trim();
+    }
+
+    private String safeContentType(String contentType) {
+        try {
+            MediaType type = StringUtils.hasText(contentType) ? MediaType.parseMediaType(contentType) : null;
+            return type == null || type.isWildcardType() || type.isWildcardSubtype()
+                    ? MediaType.APPLICATION_OCTET_STREAM_VALUE : type.getType() + "/" + type.getSubtype();
+        } catch (InvalidMediaTypeException e) {
+            return MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        }
     }
 
     private TaskSummary toSummary(TaskEntity task, TaskQuestionCount count) {

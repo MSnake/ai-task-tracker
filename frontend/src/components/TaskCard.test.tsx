@@ -1,5 +1,7 @@
 import { DndContext } from '@dnd-kit/core';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { vi } from 'vitest';
 
 import { makeTask } from '../test/fixtures';
 import { TaskCard } from './TaskCard';
@@ -44,6 +46,29 @@ describe('TaskCard', () => {
     renderCard(makeTask({ manual: false }));
     expect(screen.getByRole('img', { name: 'AI' })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Manual' })).not.toBeInTheDocument();
+  });
+
+  it('показывает кнопку запуска агента только у задач без Manual', async () => {
+    const user = userEvent.setup();
+    const onRun = vi.fn();
+    const onOpen = vi.fn();
+    const { unmount } = render(
+      <DndContext>
+        <TaskCard task={makeTask({ manual: false })} onOpen={onOpen} onRunAgent={onRun} />
+      </DndContext>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Запустить агента для задачи' }));
+    expect(onRun).toHaveBeenCalledWith('t1');
+    expect(onOpen).not.toHaveBeenCalled();
+    unmount();
+
+    render(
+      <DndContext>
+        <TaskCard task={makeTask({ manual: true })} onOpen={onOpen} onRunAgent={onRun} />
+      </DndContext>,
+    );
+    expect(screen.queryByRole('button', { name: 'Запустить агента для задачи' })).not.toBeInTheDocument();
   });
 
   it('показывает эмодзи вместо картинки', () => {

@@ -17,6 +17,8 @@ public class AppProperties {
 
     private Cors cors = new Cors();
     private Icon icon = new Icon();
+    private Artifact artifact = new Artifact();
+    private Agent agent = new Agent();
 
     @Getter
     @Setter
@@ -38,5 +40,49 @@ public class AppProperties {
 
         /** Максимальная длина эмодзи-иконки, символов. */
         private int maxEmojiLength = 16;
+    }
+
+    @Getter
+    @Setter
+    public static class Artifact {
+
+        /** Максимальный размер файла-артефакта, байт. */
+        private int maxSizeBytes = 10 * 1024 * 1024;
+
+        /** Допустимые расширения файлов (в нижнем регистре, без точки). */
+        private List<String> allowedExtensions = List.of("txt", "md", "json", "csv", "xml", "yaml", "yml", "log",
+                "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "rtf", "zip",
+                "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg");
+
+        /** Максимальное число артефактов у задачи. */
+        private int maxPerTask = 50;
+    }
+
+    @Getter
+    @Setter
+    public static class Agent {
+
+        /** Разрешён ли запуск агентов из интерфейса. */
+        private boolean enabled = true;
+
+        /**
+         * Команда запуска агента (без shell). Подстановки: {prompt} — задание агенту.
+         */
+        private List<String> command = List.of("pi", "-p", "{prompt}");
+
+        /** Рабочий каталог агента. */
+        private String workingDir = ".";
+
+        /** Каталог журналов вывода агентов. */
+        private String logDir = "logs/agent";
+
+        /** Задание агенту для одной задачи; {taskId} — идентификатор задачи. */
+        private String taskPrompt = "Работай над задачей {taskId} в трекере задач через MCP-сервер task-tracker. "
+                + "Сначала вызови get_task, соблюдай docs/agent-guide.md. Если у задачи метка Manual - ничего не делай.";
+
+        /** Задание агенту для всех задач без метки Manual. */
+        private String allPrompt = "Возьми в работу задачи без метки Manual в трекере задач через MCP-сервер "
+                + "task-tracker: вызови list_tasks и обработай задачи в статусах BACKLOG, ANALYSE, DEVELOP, CHECKING "
+                + "по docs/agent-guide.md. Задачи с меткой Manual не трогай.";
     }
 }

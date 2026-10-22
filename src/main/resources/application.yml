@@ -13,8 +13,8 @@ spring:
     password: ${DB_PASSWORD:}
   webflux:
     multipart:
-      max-in-memory-size: 2MB
-      max-disk-usage-per-part: 2MB
+      max-in-memory-size: 12MB
+      max-disk-usage-per-part: 12MB
   ai:
     mcp:
       server:
@@ -37,3 +37,15 @@ app:
       - image/jpeg
       - image/webp
       - image/svg+xml
+  artifact:
+    max-size-bytes: 10485760
+    max-per-task: 50
+  agent:
+    enabled: true
+    # команда запуска агента без shell; {prompt} заменяется заданием (на Windows для pi: pi.cmd)
+    command:
+      - pi
+      - -p
+      - "{prompt}"
+    working-dir: .
+    log-dir: logs/agent

@@ -1,10 +1,12 @@
 package com.tgu.tasktracker.utils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
@@ -64,5 +66,22 @@ public final class ParseUtils {
             throw new ValidationException("Invalid dueDate '" + value + "', expected yyyy-MM-dd or ISO-8601 instant",
                     "Некорректная дата дедлайна");
         }
+    }
+
+    /**
+     * Декодирует содержимое файла: {@code base64} или обычный текст (UTF-8, по умолчанию).
+     */
+    public static byte[] decodeContent(String content, String encoding) {
+        if (content == null) {
+            throw new ValidationException("File content is required", "Не передано содержимое файла");
+        }
+        if (StringUtils.hasText(encoding) && encoding.trim().equalsIgnoreCase("base64")) {
+            try {
+                return Base64.getDecoder().decode(content.replaceAll("[\\s]", ""));
+            } catch (IllegalArgumentException e) {
+                throw new ValidationException("Content is not valid base64", "Содержимое не является корректным base64");
+            }
+        }
+        return content.getBytes(StandardCharsets.UTF_8);
     }
 }

@@ -18,6 +18,7 @@ import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.exception.handler.GlobalExceptionHandler;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
+import com.tgu.tasktracker.mapper.entity.TaskArtifactEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskQuestionEntityMapperImpl;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
 import com.tgu.tasktracker.service.TaskBoardService;
@@ -37,7 +38,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @WebFluxTest(TaskController.class)
-@ContextConfiguration(classes = {TaskController.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class,
+@ContextConfiguration(classes = {TaskController.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class, TaskArtifactEntityMapperImpl.class,
         TaskResultMapper.class, GlobalExceptionHandler.class, ReactiveContextFilter.class})
 @DisplayName("Класс TaskController")
 class TaskControllerTest {

@@ -30,6 +30,10 @@ public class TaskRequestDto implements RequestEntity {
             example = "BACKLOG", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private TaskStatus status;
 
+    @Schema(description = "Решение задачи в формате Markdown; при редактировании не меняется, если не указано (пустая строка очищает)",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private String solution;
+
     @Schema(description = "Метка Manual: агентам запрещено брать задачу в работу; при создании по умолчанию false, при редактировании не меняется, если не указана",
             example = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Boolean manual;

@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 
 import type { Task } from '../api/types';
 import { formatDate, formatDueDate, isOverdue } from '../utils/format';
+import { ModeBadge } from './ModeBadge';
 import { TaskIcon } from './TaskIcon';
 
 interface Props {
@@ -39,7 +40,7 @@ export function TaskCard({ task, onOpen, showQuestions = false, overlay = false 
       <TaskIcon task={task} />
       <div className="task-card__body">
         <div className="task-card__title">{task.title}</div>
-        {task.manual && <span className="badge-manual">Manual</span>}
+        <ModeBadge manual={task.manual} />
         <div className="task-card__meta">Создана: {formatDate(task.createTime)}</div>
         {task.dueDate && (
           <div className={`task-card__meta task-card__due${overdue ? ' task-card__due--overdue' : ''}`}>

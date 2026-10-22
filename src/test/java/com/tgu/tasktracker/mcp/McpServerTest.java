@@ -11,6 +11,7 @@ import java.util.List;
 import com.tgu.tasktracker.config.McpConfig;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
+import com.tgu.tasktracker.mapper.entity.TaskArtifactEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskQuestionEntityMapperImpl;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
 import com.tgu.tasktracker.service.TaskBoardService;
@@ -52,7 +53,7 @@ class McpServerTest {
             "org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration",
             "org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration"
     })
-    @Import({McpConfig.class, TaskMcpTools.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class,
+    @Import({McpConfig.class, TaskMcpTools.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class, TaskArtifactEntityMapperImpl.class,
             TaskResultMapper.class})
     static class TestApplication {
     }
@@ -97,7 +98,7 @@ class McpServerTest {
         String body = call(sessionId, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
 
         List.of("list_tasks", "get_task", "create_task", "update_task", "move_task", "ask_question",
-                        "record_answer", "wait_for_answer", "get_unanswered_questions")
+                        "record_answer", "wait_for_answer", "get_unanswered_questions", "set_solution", "add_link", "add_artifact")
                 .forEach(name -> assertTrue(body.contains("\"" + name + "\""), "Нет инструмента " + name + ": " + body));
     }
 

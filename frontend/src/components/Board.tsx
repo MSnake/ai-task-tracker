@@ -13,12 +13,13 @@ interface Props {
   tasks: Task[];
   loading?: boolean;
   onOpen: (id: string) => void;
+  onRunAgent?: (id: string) => void;
 }
 
 const ALL_STATUSES: TaskStatus[] = [...BOARD_STATUSES.map((item) => item.status), 'REVISION'];
 
 /** Доска: пять колонок и панель Revision; карточки переносятся в любую колонку. */
-export function Board({ tasks, loading = false, onOpen }: Props) {
+export function Board({ tasks, loading = false, onOpen, onRunAgent }: Props) {
   const move = useMoveTask();
   const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -52,10 +53,15 @@ export function Board({ tasks, loading = false, onOpen }: Props) {
             loading={loading}
             tasks={tasks.filter((task) => task.status === status)}
             onOpen={onOpen}
+            onRunAgent={onRunAgent}
           />
         ))}
       </div>
-      <RevisionDrawer tasks={tasks.filter((task) => task.status === 'REVISION')} onOpen={onOpen} />
+      <RevisionDrawer
+        tasks={tasks.filter((task) => task.status === 'REVISION')}
+        onOpen={onOpen}
+        onRunAgent={onRunAgent}
+      />
       <DragOverlay>{activeTask ? <TaskCard task={activeTask} onOpen={onOpen} overlay /> : null}</DragOverlay>
     </DndContext>
   );

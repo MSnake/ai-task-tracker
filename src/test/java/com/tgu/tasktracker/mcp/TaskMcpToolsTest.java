@@ -16,13 +16,16 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.List;
 
+import com.tgu.tasktracker.dao.model.entity.TaskArtifactEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
+import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
+import com.tgu.tasktracker.mapper.entity.TaskArtifactEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskQuestionEntityMapperImpl;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
 import com.tgu.tasktracker.model.response.TaskQuestionResponseDto;
@@ -42,7 +45,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-@SpringJUnitConfig(classes = {TaskMcpTools.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class,
+@SpringJUnitConfig(classes = {TaskMcpTools.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class, TaskArtifactEntityMapperImpl.class,
         TaskResultMapper.class})
 @DisplayName("Класс TaskMcpTools")
 class TaskMcpToolsTest {
@@ -273,6 +276,62 @@ class TaskMcpToolsTest {
 
             assertEquals(1, result.size());
             assertNull(result.get(0).getAnswer());
+        }
+    }
+
+    @Nested
+    @DisplayName("Решение и артефакты")
+    class SolutionAndArtifacts {
+
+        @Test
+        void testSetSolution() {
+            when(boardService.setSolution(TASK_ID, "## Итог")).thenReturn(Mono.just(createTestTask(TaskStatus.DONE)));
+
+            assertEquals(TASK_ID, tools.setSolution(TASK, "## Итог").getId());
+        }
+
+        @Test
+        void testAddLink() {
+            TaskArtifactEntity link = TaskArtifactEntity.builder().taskId(TASK_ID).type(TaskArtifactType.LINK)
+                    .name("Пример").url("https://example.com/").build();
+            when(boardService.addLinkArtifact(TASK_ID, "https://example.com/", "Пример")).thenReturn(Mono.just(link));
+
+            assertEquals("https://example.com/", tools.addLink(TASK, "https://example.com/", "Пример").getUrl());
+        }
+
+        @Test
+        @DisplayName("add_artifact: текст кодируется в UTF-8, base64 декодируется")
+        void testAddArtifact() {
+            when(boardService.addFileArtifact(eq(TASK_ID), any(), any(), any())).thenReturn(Mono.just(
+                    TaskArtifactEntity.builder().taskId(TASK_ID).type(TaskArtifactType.FILE).name("a.md").build()));
+
+            tools.addArtifact(TASK, "a.md", "Привет", null);
+            tools.addArtifact(TASK, "b.bin", "AQID", "base64");
+
+            ArgumentCaptor<byte[]> captor = ArgumentCaptor.forClass(byte[].class);
+            verify(boardService).addFileArtifact(eq(TASK_ID), eq("a.md"), any(), captor.capture());
+            assertEquals("Привет", new String(captor.getValue(), java.nio.charset.StandardCharsets.UTF_8));
+            verify(boardService).addFileArtifact(eq(TASK_ID), eq("b.bin"), any(), eq(new byte[]{1, 2, 3}));
+        }
+
+        @Test
+        @DisplayName("Некорректный base64")
+        void testBadBase64() {
+            assertThrows(ValidationException.class, () -> tools.addArtifact(TASK, "a.bin", "***", "base64"));
+        }
+
+        @Test
+        @DisplayName("Manual-задача: решение и вложения запрещены")
+        void testManual() {
+            when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.error(
+                    new ImpossibleOperationException("marked Manual", "Задача помечена как Manual")));
+            when(boardService.setSolution(any(), any())).thenReturn(Mono.empty());
+            when(boardService.addLinkArtifact(any(), any(), any())).thenReturn(Mono.empty());
+            when(boardService.addFileArtifact(any(), any(), any(), any())).thenReturn(Mono.empty());
+
+            assertThrows(ImpossibleOperationException.class, () -> tools.setSolution(TASK, "x"));
+            assertThrows(ImpossibleOperationException.class, () -> tools.addLink(TASK, "https://e.com", null));
+            assertThrows(ImpossibleOperationException.class, () -> tools.addArtifact(TASK, "a.txt", "x", null));
         }
     }
 }

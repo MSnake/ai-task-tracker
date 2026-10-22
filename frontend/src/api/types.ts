@@ -24,6 +24,8 @@ export interface Task {
   manual?: boolean | null;
   unansweredQuestionsCount?: number | null;
   questions?: Question[] | null;
+  solution?: string | null;
+  artifacts?: Artifact[] | null;
   createTime: string;
   lastModifyTime: string;
 }
@@ -31,6 +33,7 @@ export interface Task {
 export interface TaskInput {
   title: string;
   manual?: boolean;
+  solution?: string;
   description?: string;
   dueDate?: string | null;
   status?: TaskStatus;
@@ -43,3 +46,23 @@ export const BOARD_STATUSES: { status: TaskStatus; title: string }[] = [
   { status: 'CHECKING', title: 'Checking' },
   { status: 'DONE', title: 'Done' },
 ];
+
+export type ArtifactType = 'FILE' | 'LINK';
+
+export interface Artifact {
+  id: string;
+  taskId: string;
+  type: ArtifactType;
+  name: string;
+  contentType?: string | null;
+  size?: number | null;
+  url: string;
+  createTime: string;
+}
+
+export interface AgentRun {
+  taskId?: string | null;
+  pid: number;
+  startedAt: string;
+  logFile: string;
+}

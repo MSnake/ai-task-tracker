@@ -14,17 +14,21 @@ import java.time.Duration;
 import java.util.UUID;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.entity.TaskArtifactEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
+import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
+import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
+import com.tgu.tasktracker.utils.validator.ArtifactValidator;
 import com.tgu.tasktracker.utils.validator.IconValidator;
 import com.tgu.tasktracker.utils.validator.QuestionTextValidator;
 import com.tgu.tasktracker.utils.validator.TaskValidator;
@@ -43,7 +47,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 @SpringJUnitConfig(classes = {TaskBoardService.class, TaskEntityMapperImpl.class, TaskValidator.class,
-        QuestionTextValidator.class, IconValidator.class, AppProperties.class})
+        QuestionTextValidator.class, IconValidator.class, ArtifactValidator.class, AppProperties.class})
 @DisplayName("Класс TaskBoardService")
 class TaskBoardServiceTest {
 
@@ -56,6 +60,9 @@ class TaskBoardServiceTest {
     @MockitoBean
     private TaskQuestionEntityService questionService;
 
+    @MockitoBean
+    private TaskArtifactEntityService artifactService;
+
     @BeforeEach
     void setUp() {
         when(taskService.update(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
@@ -63,6 +70,8 @@ class TaskBoardServiceTest {
         when(questionService.update(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(questionService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(taskService.touch(any())).thenReturn(Mono.empty());
+        when(artifactService.findLightByTaskId(any())).thenReturn(Flux.empty());
+        when(artifactService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
     }
 
     private void givenTask(TaskStatus status) {
@@ -505,6 +514,129 @@ class TaskBoardServiceTest {
             when(questionService.getByIdAndTaskId(QUESTION_ID, TASK_ID)).thenReturn(Mono.just(createTestQuestion(null)));
 
             StepVerifier.create(service.awaitAnswer(TASK_ID, QUESTION_ID, Duration.ofSeconds(2))).verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Решение и артефакты")
+    class SolutionAndArtifacts {
+
+        @Test
+        @DisplayName("Решение записывается и очищается пустой строкой")
+        void testSolution() {
+            givenTask(TaskStatus.DEVELOP);
+
+            StepVerifier.create(service.setSolution(TASK_ID, "## Итог\n\nГотово"))
+                    .expectNextMatches(t -> "## Итог\n\nГотово".equals(t.getSolution()))
+                    .verifyComplete();
+            StepVerifier.create(service.setSolution(TASK_ID, null))
+                    .expectNextMatches(t -> "".equals(t.getSolution()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Файл прикладывается, задача обновляется; путь в имени отбрасывается")
+        void testAddFile() {
+            givenTask(TaskStatus.DEVELOP);
+
+            StepVerifier.create(service.addFileArtifact(TASK_ID, "docs/sub/report.docx", "application/msword", new byte[]{1}))
+                    .expectNextMatches(a -> a.getType() == TaskArtifactType.FILE && "report.docx".equals(a.getName())
+                            && a.getSize() == 1L && "application/msword".equals(a.getContentType()))
+                    .verifyComplete();
+
+            verify(taskService).touch(TASK_ID);
+        }
+
+        @Test
+        @DisplayName("Неизвестный тип содержимого заменяется на octet-stream")
+        void testBadContentType() {
+            givenTask(TaskStatus.DEVELOP);
+
+            StepVerifier.create(service.addFileArtifact(TASK_ID, "a.txt", "not a type", new byte[]{1}))
+                    .expectNextMatches(a -> "application/octet-stream".equals(a.getContentType()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Недопустимый файл не сохраняется")
+        void testInvalidFile() {
+            StepVerifier.create(service.addFileArtifact(TASK_ID, "run.exe", null, new byte[]{1}))
+                    .expectError(ValidationException.class).verify();
+            verify(artifactService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Лимит вложений у задачи")
+        void testLimit() {
+            givenTask(TaskStatus.DEVELOP);
+            when(artifactService.findLightByTaskId(TASK_ID)).thenReturn(
+                    Flux.range(0, 50).map(i -> TaskArtifactEntity.builder().build()));
+
+            StepVerifier.create(service.addFileArtifact(TASK_ID, "a.txt", null, new byte[]{1}))
+                    .expectError(ValidationException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Ссылка добавляется; без названия берётся адрес")
+        void testAddLink() {
+            givenTask(TaskStatus.DEVELOP);
+
+            StepVerifier.create(service.addLinkArtifact(TASK_ID, " https://example.com/x ", null))
+                    .expectNextMatches(a -> a.getType() == TaskArtifactType.LINK
+                            && "https://example.com/x".equals(a.getUrl()) && "https://example.com/x".equals(a.getName()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Опасная ссылка отклоняется")
+        void testBadLink() {
+            StepVerifier.create(service.addLinkArtifact(TASK_ID, "javascript:alert(1)", "x"))
+                    .expectError(ValidationException.class).verify();
+            verify(artifactService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Вложение к неизвестной задаче -> 404")
+        void testNotFound() {
+            givenNoTask();
+
+            StepVerifier.create(service.addLinkArtifact(TASK_ID, "https://example.com/", null))
+                    .expectError(NotFoundException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Удаление артефакта обновляет задачу")
+        void testDelete() {
+            givenTask(TaskStatus.DEVELOP);
+            UUID id = UUID.randomUUID();
+            when(artifactService.deleteByIdAndTaskId(id, TASK_ID)).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.deleteArtifact(TASK_ID, id)).verifyComplete();
+
+            verify(taskService).touch(TASK_ID);
+        }
+
+        @Test
+        @DisplayName("Скачать можно только файл, не ссылку")
+        void testDownloadLink() {
+            TaskArtifactEntity link = TaskArtifactEntity.builder().type(TaskArtifactType.LINK).url("https://e.com").build();
+            when(artifactService.getByIdAndTaskId(any(), any())).thenReturn(Mono.just(link));
+
+            StepVerifier.create(service.getFileArtifact(TASK_ID, UUID.randomUUID()))
+                    .expectError(ValidationException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Карточка содержит артефакты")
+        void testGetTaskWithArtifacts() {
+            givenTask(TaskStatus.DONE);
+            when(questionService.findByTaskId(TASK_ID)).thenReturn(Flux.empty());
+            when(artifactService.findLightByTaskId(TASK_ID)).thenReturn(Flux.just(TaskArtifactEntity.builder()
+                    .type(TaskArtifactType.LINK).name("n").build()));
+
+            StepVerifier.create(service.getTask(TASK_ID))
+                    .expectNextMatches(d -> d.artifacts().size() == 1)
+                    .verifyComplete();
         }
     }
 }

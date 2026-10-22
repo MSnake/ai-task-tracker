@@ -5,11 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
+import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.NotFoundException;
@@ -146,5 +149,34 @@ class TaskTrackerIntegrationTest {
         StepVerifier.create(boardService.getTask(created.getId())).expectError(NotFoundException.class).verify();
         StepVerifier.create(boardService.getUnansweredQuestions(created.getId()))
                 .expectError(NotFoundException.class).verify();
+    }
+
+    @Test
+    @DisplayName("Решение (Markdown) и артефакты: файл и ссылка хранятся в БД, список без содержимого, каскад при удалении")
+    void testSolutionAndArtifacts() {
+        TaskEntity created = boardService.createTask(TaskEntity.builder().title("Артефакты").build()).block();
+        assertNotNull(created);
+        UUID id = created.getId();
+
+        boardService.setSolution(id, "## Итог\n\n- пункт").block();
+        boardService.addFileArtifact(id, "report.md", "text/markdown", "# Отчёт".getBytes(StandardCharsets.UTF_8)).block();
+        boardService.addLinkArtifact(id, "https://example.com/doc", "Документ").block();
+
+        TaskDetails details = boardService.getTask(id).block();
+        assertNotNull(details);
+        assertEquals("## Итог\n\n- пункт", details.task().getSolution());
+        assertEquals(2, details.artifacts().size());
+        assertNull(details.artifacts().get(0).getData());
+
+        var file = details.artifacts().stream().filter(a -> a.getType() == TaskArtifactType.FILE).findFirst().orElseThrow();
+        var downloaded = boardService.getFileArtifact(id, file.getId()).block();
+        assertNotNull(downloaded);
+        assertEquals("# Отчёт", new String(downloaded.getData(), StandardCharsets.UTF_8));
+
+        boardService.deleteArtifact(id, file.getId()).block();
+        assertEquals(1, boardService.getTask(id).block().artifacts().size());
+
+        boardService.deleteTask(id).block();
+        StepVerifier.create(boardService.getTask(id)).expectError(NotFoundException.class).verify();
     }
 }

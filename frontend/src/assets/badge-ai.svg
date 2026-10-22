@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="AI">
-  <circle cx="16" cy="16" r="15" fill="#5aa9ff" stroke="#101214" stroke-width="2"/>
+  <circle cx="16" cy="16" r="15" fill="#d3d8df" stroke="#101214" stroke-width="2"/>
   <line x1="16" y1="4.5" x2="16" y2="8.5" stroke="#101214" stroke-width="2" stroke-linecap="round"/>
   <circle cx="16" cy="4.5" r="1.8" fill="#101214"/>
   <rect x="7.5" y="8.5" width="17" height="14" rx="4" fill="#ffffff" stroke="#101214" stroke-width="2"/>

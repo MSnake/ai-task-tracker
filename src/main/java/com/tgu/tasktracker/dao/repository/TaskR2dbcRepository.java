@@ -27,7 +27,7 @@ public interface TaskR2dbcRepository extends R2dbcRepository<TaskEntity, UUID> {
             + "where status = :status order by create_time, id")
     Flux<TaskEntity> findAllLightByStatus(String status);
 
-    @Query("select id, title, description, status, icon_type, icon_emoji, icon_content_type, due_date, manual, "
+    @Query("select id, title, description, status, icon_type, icon_emoji, icon_content_type, due_date, manual, solution, "
             + "create_time, create_user, last_modify_time, last_modify_user from task where id = :id")
     Mono<TaskEntity> findLightById(UUID id);
 

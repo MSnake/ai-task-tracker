@@ -34,4 +34,12 @@ class ParseUtilsTest {
     void testParseUuid() {
         assertThrows(ValidationException.class, () -> ParseUtils.parseUuid("abc", "taskId"));
     }
+
+    @Test
+    void testDecodeContent() {
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new byte[]{1, 2, 3}, ParseUtils.decodeContent("AQ ID\n", "base64"));
+        org.junit.jupiter.api.Assertions.assertArrayEquals("Привет".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                ParseUtils.decodeContent("Привет", null));
+        assertThrows(ValidationException.class, () -> ParseUtils.decodeContent("***", "base64"));
+    }
 }

@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 
 import type { Task } from '../api/types';
 import { formatDate, formatDueDate, isOverdue } from '../utils/format';
+import { AgentRunButton } from './AgentRunButton';
 import { ModeBadge } from './ModeBadge';
 import { TaskIcon } from './TaskIcon';
 
@@ -12,10 +13,12 @@ interface Props {
   /** Показывать число неотвеченных вопросов (панель Revision). */
   showQuestions?: boolean;
   overlay?: boolean;
+  /** Запуск агента для задачи; кнопка показывается только у задач без метки Manual. */
+  onRunAgent?: (id: string) => void;
 }
 
 /** Краткая карточка задачи на доске: иконка, название, дата заведения и дедлайн. */
-export function TaskCard({ task, onOpen, showQuestions = false, overlay = false }: Props) {
+export function TaskCard({ task, onOpen, showQuestions = false, overlay = false, onRunAgent }: Props) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, disabled: overlay });
   const overdue = isOverdue(task.dueDate);
 
@@ -51,6 +54,9 @@ export function TaskCard({ task, onOpen, showQuestions = false, overlay = false 
           <div className="task-card__questions">Неотвеченных вопросов: {unanswered}</div>
         )}
       </div>
+      {onRunAgent && !task.manual && !overlay && (
+        <AgentRunButton label="Запустить агента для задачи" size="sm" onRun={() => onRunAgent(task.id)} />
+      )}
     </div>
   );
 }

@@ -742,3 +742,156 @@ textarea:focus-visible,
   margin-top: 4px;
   accent-color: var(--blue);
 }
+
+/* Кнопки запуска агента */
+.run-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: transform var(--transition), box-shadow var(--transition), opacity var(--transition);
+}
+
+.run-btn img {
+  width: 100%;
+  height: 100%;
+}
+
+.run-btn--md {
+  width: 44px;
+  height: 44px;
+}
+
+.run-btn--sm {
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+}
+
+.run-btn:hover:not(:disabled) {
+  transform: scale(1.1);
+  box-shadow: var(--shadow);
+}
+
+.run-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.app__header {
+  gap: 14px;
+}
+
+/* Markdown, решение, вложения */
+.solution {
+  margin-top: 16px;
+}
+
+.markdown {
+  padding: 12px 14px;
+  background: var(--gray);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown a {
+  color: var(--blue-strong);
+}
+
+.markdown pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  background: var(--black);
+  color: var(--white);
+  border-radius: 10px;
+}
+
+.markdown code {
+  background: var(--white);
+  border: 1px solid var(--gray-line);
+  border-radius: 6px;
+  padding: 0 4px;
+}
+
+.markdown pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.markdown table {
+  border-collapse: collapse;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--gray-line);
+  padding: 4px 8px;
+}
+
+.markdown blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--blue);
+  color: var(--gray-text);
+}
+
+.markdown img {
+  max-width: 100%;
+}
+
+.artifacts__list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.artifacts__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--gray-line);
+  border-radius: var(--radius);
+}
+
+.artifacts__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--blue-strong);
+}
+
+.artifacts__size {
+  color: var(--gray-text);
+  font-size: 12.5px;
+}
+
+.artifacts__actions,
+.artifacts__link-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.artifacts__link-form .input {
+  flex: 1;
+  min-width: 160px;
+}

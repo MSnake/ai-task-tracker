@@ -27,7 +27,7 @@ updated: 2026-10-22
 - Аутентификация/авторизация, мульти-пользовательность, роли (один доверенный пользователь; в аудите — служебное значение).
 - Несколько досок/проектов, метки, исполнители, комментарии вне журнала вопросов.
 - Сортировка карточек внутри колонки drag and drop (порядок — по `create_time`).
-- Автоматический запуск агента из UI (человек перезапускает агента сам, UI лишь хранит уточнения).
+- Автоматический запуск агента **по событию** (например, при ответе в UI): агент запускается только по кнопке (п. 28–29), а не автоматически; оркестрация очереди запусков, перезапуск упавших агентов.
 - Серверный таймер ожидания ответа: перевод в `Revision` происходит сразу при постановке вопроса, а не по таймауту.
 - Уведомления (email/push), WebSocket-обновление доски (достаточно обновления по действию/кнопке/периодическому polling).
 
@@ -41,6 +41,8 @@ updated: 2026-10-22
 5а. Метка «Manual» нужна для ИИ-агентов: **агенты не могут брать в работу задачи с меткой Manual** (MCP-инструменты `update_task`, `move_task`, `ask_question`, `record_answer` для такой задачи возвращают ошибку; чтение — `list_tasks`/`get_task` — разрешено). Метку можно поставить или снять при создании задачи и на любом этапе выполнения (редактирование задачи).
 5б. Метка исполнителя отображается **всегда** и картинкой: у задач с `manual = true` — голова человека (`frontend/src/assets/badge-manual.svg`, подпись `Manual`), у остальных — голова робота (`frontend/src/assets/badge-ai.svg`, подпись `AI`). Картинка показывается в краткой карточке на доске, в панели Revision и в полной карточке задачи; у картинок есть `alt` и `title`; палитра — 4 цвета.
 
+5в. **Решение** задачи: поле `solution` (текст в формате Markdown, опционально; пишет человек или агент). **Артефакты** выполнения (`task_artifact`): файл (документ: docx, txt, json, md, pdf, xlsx и т.п.; картинка: jpg, png, gif, webp и т.п.; хранится в БД, ≤ 10 МБ, белый список расширений) или ссылка на web-ресурс (только http/https, у ссылки есть название). До 50 артефактов на задачу; удаление задачи каскадно удаляет артефакты; любое изменение решения/артефактов обновляет `last_modify_time` задачи.
+
 ### Иконка/картинка
 6. По умолчанию задача отображается со встроенным статическим изображением «AI + знак вопроса» (SVG в ресурсах frontend).
 7. Пользователь может задать свою иконку: загрузка картинки (png/jpg/webp/svg, ≤ 1 МБ) или выбор эмодзи. Картинка хранится в БД (`bytea` + `content_type`) и отдаётся эндпоинтом; эмодзи хранится строкой. Сброс — возврат к умолчанию.
@@ -51,6 +53,9 @@ updated: 2026-10-22
 10. `POST /api/v1/task/{taskId}/question` — добавить вопрос; `DELETE /api/v1/task/{taskId}/question/{id}`; `PUT /api/v1/task/{taskId}/question/{id}/answer` — оставить/изменить ответ; `DELETE /api/v1/task/{taskId}/question/{id}/answer`.
 11. Добавление вопроса агентом (`POST …/question`, `ask_question`) **сразу переводит задачу в `REVISION`**. Любое изменение задачи, её вопросов/ответов или иконки обновляет `last_modify_time` задачи.
 12. Несуществующая задача/вопрос → 404 (`NotFoundException`), невалидные данные → 400/422 с `userMessage` на русском.
+
+12а. **Решение и артефакты:** `PUT /api/v1/task/{id}/solution` (тело `{solution}`; также поле `solution` в `PUT /task/{id}`); `POST /api/v1/task/{taskId}/artifact` (multipart, поле `file`); `POST /api/v1/task/{taskId}/artifact/link` (`{url, name?}`); `GET /api/v1/task/{taskId}/artifact/{id}/download` (всегда `Content-Disposition: attachment`, `nosniff`); `DELETE /api/v1/task/{taskId}/artifact/{id}`. `GET /task/{id}` возвращает `solution` и `artifacts` (без содержимого файлов; у файла `url` — путь скачивания, у ссылки — адрес ресурса). Недопустимое расширение/размер/адрес → 422 с сообщением на русском.
+12б. **Запуск агентов:** `POST /api/v1/agent/run` — агент для всех задач без метки Manual; `POST /api/v1/task/{id}/agent/run` — агент для выполнения/продолжения одной задачи; ответ 202 (`pid`, `startedAt`, `logFile`). Запуск Manual-задачи → 409; повторный запуск, пока агент для этой же цели ещё работает, → 409. Агент — внешний процесс, команда задаётся **только в конфигурации** (`app.agent.command`, без shell, подстановка `{prompt}`; по умолчанию `pi -p {prompt}`), в команду попадает только UUID задачи; вывод пишется в `logs/agent/*.log`. Запуск можно отключить (`app.agent.enabled=false`).
 
 ### MCP (обязательно)
 13. Backend поднимает MCP-сервер (Spring AI MCP Server, WebFlux, транспорт SSE/streamable HTTP, endpoint `/mcp`), доступный агентам по HTTP.
@@ -63,7 +68,10 @@ updated: 2026-10-22
     - `ask_question(taskId, text)` — зафиксировать вопрос агента и сразу перевести задачу в `REVISION`, возвращает `questionId`;
     - `record_answer(taskId, questionId, answer)` — зафиксировать ответ человека, полученный агентом в консоли;
     - `wait_for_answer(taskId, questionId, timeoutSeconds?)` — ждать ответ человека (из UI или `record_answer`) до 50 с; результат `answered` true/false, агент повторяет вызов;
-    - `get_unanswered_questions(taskId)`.
+    - `get_unanswered_questions(taskId)`;
+    - `set_solution(taskId, markdown)` — записать решение (Markdown);
+    - `add_link(taskId, url, name?)` — приложить ссылку на web-ресурс;
+    - `add_artifact(taskId, fileName, content, encoding?)` — приложить файл (`text` или `base64`). Инструменты записи (`set_solution`, `add_link`, `add_artifact`) недоступны для Manual-задач.
 15. Алгоритм «вопрос человеку» (описать в `docs/agent-guide.md` и в description tools): (а) при возникновении вопроса агент сразу вызывает `ask_question` — задача автоматически уходит в `REVISION`, вопрос сохраняется для человека — и задаёт его в консоли; (б) агент вызывает `wait_for_answer` (повторяет, пока `answered=false`); (в) человек отвечает **в задаче** (UI) — агент получает ответ из `wait_for_answer` и продолжает работу, либо отвечает **в консоли** — агент записывает ответ `record_answer` и продолжает; (г) после ответа агент возвращает задачу в рабочий статус `move_task`. Таймаута ожидания нет.
 16. MCP-tools используют те же сервисы, что и REST (без дублирования логики).
 
@@ -76,6 +84,9 @@ updated: 2026-10-22
 22. Журнал: у каждого вопроса — время, текст, под ним ответ (если есть) либо поле ввода и кнопка «Ответить»; кнопки удаления вопроса и удаления ответа (с подтверждением).
 23. Над доской **в левой части** кнопка «Добавить задачу» → панель/модальное окно создания задачи; новая задача по умолчанию в `BACKLOG`.
 24. Дизайн-система: только 4 цвета — белый, серый, голубой, чёрный (оттенки серого/голубого допустимы как прозрачность/тона этих цветов); скруглённые элементы (radius ≥ 12px), мягкие тени, плавные transition (150–250 мс). Адаптивность — десктоп обязателен.
+28. **Запуск агентов (UI):** (а) над доской, справа от кнопки «Добавить задачу», кнопка **с картинкой** (`frontend/src/assets/agent-run.svg`, робот с «play», `aria-label` «Запустить агента для задач без метки Manual») — запускает агента для всех задач без метки Manual; (б) в краткой карточке **каждой задачи без метки Manual** (на доске и в панели Revision) кнопка с той же картинкой — запускает агента для выполнения/продолжения этой задачи; у Manual-задач кнопки нет. Нажатие на кнопку карточки не открывает задачу и не начинает перетаскивание. Результат — всплывающее сообщение («Агент запущен…» или текст ошибки), кнопка disabled на время запроса.
+29. **Иконка Manual** (голова человека, `badge-manual.svg`) — **синяя** (голубой из палитры); голова робота AI (`badge-ai.svg`) — на сером фоне.
+30. **Решение и вложения в полной карточке:** раздел «Решение» — текст Markdown, отображаемый по правилам Markdown (заголовки, списки, выделение, код, таблицы, ссылки; сырой HTML не выполняется; ссылки открываются в новой вкладке); раздел «Вложения» — список файлов (скачиваются, показан размер) и ссылок (кликабельны, открываются в новой вкладке, `rel=noopener noreferrer`), кнопки «Добавить файл», «Добавить ссылку», удаление с подтверждением («Удалить вложение?»). В форме редактирования — поле «Решение (Markdown)».
 
 ### Нефункциональные
 25. Реактивный стек без `block()`/`Thread.sleep`; запись — под `@Transactional`; контекст запроса — через Reactor Context.
@@ -96,6 +107,10 @@ updated: 2026-10-22
 - Given задача с меткой Manual, When агент вызывает `move_task`/`ask_question`/`update_task`/`record_answer`, Then ошибка tool, статус задачи не меняется; метку можно поставить при создании и снять при редактировании.
 - Given задачи с меткой Manual и без неё, When открыта доска, Then у Manual-задачи видна голова человека, у остальных — голова робота (AI); то же в полной карточке.
 - Given текст вопроса, ответа или названия содержит нечитаемые символы U+FFFD (неверная кодировка запроса), When сохраняю, Then 422 «Текст содержит нечитаемые символы: отправьте его в кодировке UTF-8», данные не сохраняются; корректный русский текст отображается читаемо.
+- Given задача без метки Manual, When нажата кнопка запуска агента на карточке, Then `POST /task/{id}/agent/run` возвращает 202, показано сообщение «Агент запущен для задачи»; у Manual-задачи кнопки нет, а запрос к API → 409.
+- Given кнопка над доской, When нажата, Then запускается агент для всех задач без метки Manual (202), при уже работающем агенте — сообщение об ошибке.
+- Given задача, When приложены файл (docx/txt/json/jpg/png), ссылка и записано решение в Markdown, Then в карточке решение отрисовано по правилам Markdown, файлы скачиваются, ссылки открываются в новой вкладке.
+- Given файл > 10 МБ, неподдерживаемое расширение или ссылка не http/https, When прикладываю, Then отказ с сообщением на русском.
 - Given агент вызвал `ask_question`, When человек отвечает в карточке, Then `wait_for_answer` возвращает `answered=true` с ответом.
 - Given неизвестный `taskId`, When `GET /api/v1/task/{id}` или MCP `get_task`, Then 404 / ошибка tool с понятным сообщением.
 - Given файл иконки > 1 МБ или неподдерживаемого типа, When загрузка, Then отказ с сообщением на русском.
@@ -117,7 +132,7 @@ updated: 2026-10-22
 Репозиторий пустой (кода нет) — проект создаётся с нуля по `APPEND_SYSTEM.md`: Java 21, Gradle (Groovy), Spring Boot 3.5.x, WebFlux, R2DBC PostgreSQL, Liquibase, Lombok, MapStruct, springdoc. Корневой пакет `com.tgu.tasktracker` (если не указано иное).
 
 **Backend:**
-- `controller/`: `TaskController`, `TaskQuestionController`, `TaskIconController`.
+- `controller/`: `TaskController`, `TaskQuestionController`, `TaskIconController`, `TaskArtifactController`, `AgentController`; `service/AgentLaunchService` + `AgentProcessStarter` (запуск процесса агента), `dao/model/entity/TaskArtifactEntity`, `utils/validator/ArtifactValidator`.
 - `service/entity/`: `TaskEntityService`, `TaskQuestionEntityService` (наследуют `BaseEntityService<..., UUID>`); `service/TaskBoardService` — составные операции (смена статуса, обновление `last_modify_time`, иконка, каскад).
 - `mcp/TaskMcpTools` (`@Tool`-методы, делегируют сервисам) + `config/McpConfig` (`ToolCallbackProvider`).
 - `dao/model/entity/`: `TaskEntity` (`task`), `TaskQuestionEntity` (`task_question`); `dao/model/type/TaskStatus`; `dao/repository/`: `TaskR2dbcRepository`, `TaskQuestionR2dbcRepository`.
@@ -126,16 +141,17 @@ updated: 2026-10-22
 - `model/request|response`: `TaskRequestDto`, `TaskResponseDto`, `TaskStatusRequestDto`, `TaskQuestionRequestDto`, `TaskAnswerRequestDto`, `TaskQuestionResponseDto` (с `@Schema`).
 - `exception/`: `TrackerException`, `NotFoundException`, `BadRequestException`, `ValidationException`, `ImpossibleOperationException`; `exception/handler/GlobalExceptionHandler`.
 - `utils/validator/IconValidator` (тип, размер ≤ 1 МБ); `config/properties/AppProperties` (CORS, лимиты).
-- Миграции: `db/changelog/init/changelog-1.0-create_table-task.xml`, `changelog-1.1-create_table-task_question.xml`, `changelog-1.2-add_column-task-manual.xml` (`manual boolean not null default false`), подключить в `changelog-master.xml`. `task`: `id uuid`, `title`, `description`, `status`, `icon_type`, `icon_emoji`, `icon_content_type`, `icon_data bytea`, `due_date bigint null`, аудит-колонки. `task_question`: `id`, `task_id` (FK `ON DELETE CASCADE`, индекс), `text`, `answer`, `answer_time`, аудит-колонки. Обязательны `<comment>`, `remarks`, `<rollback>`.
+- Миграции: `db/changelog/init/changelog-1.0-create_table-task.xml`, `changelog-1.1-create_table-task_question.xml`, `changelog-1.2-add_column-task-manual.xml` (`manual boolean not null default false`), `changelog-1.3-add_column-task-solution.xml` (`solution text`), `changelog-1.4-create_table-task_artifact.xml` (`task_artifact`: `task_id` FK cascade, `type`, `name`, `content_type`, `size`, `data bytea`, `url`), подключить в `changelog-master.xml`. `task`: `id uuid`, `title`, `description`, `status`, `icon_type`, `icon_emoji`, `icon_content_type`, `icon_data bytea`, `due_date bigint null`, аудит-колонки. `task_question`: `id`, `task_id` (FK `ON DELETE CASCADE`, индекс), `text`, `answer`, `answer_time`, аудит-колонки. Обязательны `<comment>`, `remarks`, `<rollback>`.
 - Зависимости (`build.gradle`, отдельные блоки с комментарием): `org.springframework.ai:spring-ai-starter-mcp-server-webflux` (+ `spring-ai-bom`; версию подобрать под Spring Boot 3.5.x и сверить с документацией), Testcontainers PostgreSQL (опционально).
 - Окружение: `docker-compose.yml` с PostgreSQL; `application.yml` (префикс `app`), `application-local.yml`.
 
-**Frontend (рекомендация):** `frontend/`, React + TypeScript + Vite, `@dnd-kit/core`, TanStack Query, CSS Modules/CSS-переменные с палитрой из 4 цветов; dev-proxy `/api` → backend.
+**Frontend (рекомендация):** `frontend/`, React + TypeScript + Vite, `@dnd-kit/core`, TanStack Query, `react-markdown` + `remark-gfm` (Markdown), CSS Modules/CSS-переменные с палитрой из 4 цветов; dev-proxy `/api` → backend.
 
 ## Зависимости и риски
 - Совместимость Spring AI MCP Starter со Spring Boot 3.5.x — проверить; иначе использовать MCP Java SDK напрямую.
 - Агент может не вызвать `ask_question` или `wait_for_answer`, а запрет на Manual-задачи действует только в MCP-инструментах: риск смягчается `docs/agent-guide.md` и описаниями tools.
 - Нет аутентификации: API и MCP открыты — запускать локально/в доверенной сети (указать в README).
+- Кнопки запуска выполняют на сервере внешнюю команду (`app.agent.command`): без аутентификации любой, кто достучится до API, может запускать агентов — только локально/доверенная сеть; команда берётся только из конфигурации. Артефакты скачиваются только как `attachment` (HTML-файлы не допускаются), Markdown не исполняет HTML.
 - Картинки в БД увеличивают её размер — лимит 1 МБ.
 - Блокирующих задач нет.
 
@@ -146,6 +162,7 @@ updated: 2026-10-22
 - MCP: каждый tool (делегирование, ошибка на неизвестный id), `tools/list`.
 - Интеграционный (Testcontainers, если есть Docker): миграции Liquibase, сценарий `ask_question` (авто-`REVISION`) → `wait_for_answer` → `record_answer`; запрет Manual-задач для агентов.
 - Frontend (Vitest + Testing Library): краткая карточка (с/без дедлайна), журнал (ответ/удаление), шторка, валидация формы, пустая колонка.
+- Запуск агентов: `AgentLaunchService` (подстановка задания, отказ для Manual, повторный запуск, ошибка процесса), `AgentController`; артефакты: `ArtifactValidator`, `TaskArtifactController`, сервис (файл/ссылка/лимит/удаление), MCP-tools `set_solution`/`add_link`/`add_artifact`, интеграционный тест с БД; frontend: кнопки запуска, `Markdown`, `ArtifactList`, полная карточка.
 - Manual: DnD через 1–2 колонки, откат при ошибке API, палитра из 4 цветов, шторка ≈10%, реальный агент через `/mcp` с автоматическим переводом в Revision и ожиданием ответа.
 
 ## Оценка и приоритет

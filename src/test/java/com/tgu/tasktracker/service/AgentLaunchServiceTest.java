@@ -1,0 +1,128 @@
+package com.tgu.tasktracker.service;
+
+import static com.tgu.tasktracker.TestHelper.TASK_ID;
+import static com.tgu.tasktracker.TestHelper.createTestTask;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+
+import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.exception.ImpossibleOperationException;
+import com.tgu.tasktracker.exception.NotFoundException;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+@DisplayName("Класс AgentLaunchService")
+class AgentLaunchServiceTest {
+
+    private final AppProperties properties = new AppProperties();
+    private final TaskBoardService boardService = mock(TaskBoardService.class);
+    private final AgentProcessStarter starter = mock(AgentProcessStarter.class);
+    private final Process process = mock(Process.class);
+    private AgentLaunchService service;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        properties.getAgent().setCommand(List.of("agent", "-p", "{prompt}"));
+        service = new AgentLaunchService(properties, boardService, starter);
+        when(process.pid()).thenReturn(4242L);
+        when(process.isAlive()).thenReturn(true);
+        when(starter.start(any(), any(), any())).thenReturn(process);
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+    }
+
+    @Test
+    @DisplayName("Запуск для задачи подставляет её идентификатор в задание")
+    @SuppressWarnings("unchecked")
+    void testRunForTask() throws IOException {
+        StepVerifier.create(service.runForTask(TASK_ID))
+                .expectNextMatches(run -> run.getPid() == 4242L && TASK_ID.equals(run.getTaskId())
+                        && run.getLogFile().startsWith("logs/agent/agent-" + TASK_ID))
+                .verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals("agent", command.getValue().get(0));
+        assertTrue(command.getValue().get(2).contains(TASK_ID.toString()));
+        assertTrue(!command.getValue().get(2).contains("{"));
+    }
+
+    @Test
+    @DisplayName("Запуск для всех задач без идентификатора задачи")
+    void testRunForAll() {
+        StepVerifier.create(service.runForAll())
+                .expectNextMatches(run -> run.getTaskId() == null && run.getPid() == 4242L)
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Повторный запуск при работающем агенте -> отказ")
+    void testAlreadyRunning() throws IOException {
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
+        verify(starter).start(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Завершившегося агента можно запустить снова")
+    void testRestartAfterExit() throws IOException {
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+        when(process.isAlive()).thenReturn(false);
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Manual-задача -> агент не запускается")
+    void testManualTask() throws IOException {
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.error(
+                new ImpossibleOperationException("marked Manual", "Задача помечена как Manual")));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
+        verify(starter, never()).start(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Неизвестная задача -> 404")
+    void testNotFound() {
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.error(
+                new NotFoundException("Task not found", "Задача не найдена")));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectError(NotFoundException.class).verify();
+    }
+
+    @Test
+    @DisplayName("Запуск отключён в настройках")
+    void testDisabled() {
+        properties.getAgent().setEnabled(false);
+
+        StepVerifier.create(service.runForAll()).expectError(ImpossibleOperationException.class).verify();
+    }
+
+    @Test
+    @DisplayName("Ошибка запуска процесса превращается в понятное сообщение")
+    void testStartFailure() throws IOException {
+        when(starter.start(any(), any(), any())).thenThrow(new IOException("not found"));
+
+        StepVerifier.create(service.runForAll())
+                .expectErrorMatches(e -> e instanceof ImpossibleOperationException i
+                        && i.getUserMessage().startsWith("Не удалось запустить агента"))
+                .verify();
+    }
+}

@@ -6,6 +6,7 @@ import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapper;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
 import com.tgu.tasktracker.model.request.TaskRequestDto;
+import com.tgu.tasktracker.model.request.TaskSolutionRequestDto;
 import com.tgu.tasktracker.model.request.TaskStatusRequestDto;
 import com.tgu.tasktracker.model.response.TaskResponseDto;
 import com.tgu.tasktracker.service.TaskBoardService;
@@ -75,6 +76,12 @@ public class TaskController {
     @Operation(summary = "Сменить статус задачи (допустим переход в любой статус)")
     public Mono<TaskResponseDto> changeStatus(@PathVariable UUID id, @RequestBody TaskStatusRequestDto request) {
         return boardService.changeStatus(id, request.getStatus()).map(mapper::entityToResponseDto);
+    }
+
+    @PutMapping("/{id}/solution")
+    @Operation(summary = "Записать решение задачи (Markdown)")
+    public Mono<TaskResponseDto> setSolution(@PathVariable UUID id, @RequestBody TaskSolutionRequestDto request) {
+        return boardService.setSolution(id, request.getSolution()).map(mapper::entityToResponseDto);
     }
 
     @DeleteMapping("/{id}")

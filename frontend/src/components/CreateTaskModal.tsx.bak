@@ -23,7 +23,12 @@ export function CreateTaskModal({ onClose }: Props) {
   const handleSubmit = (values: TaskFormValues) => {
     save.mutate(
       {
-        input: { title: values.title, description: values.description, dueDate: values.dueDate },
+        input: {
+          title: values.title,
+          description: values.description,
+          dueDate: values.dueDate,
+          manual: values.manual,
+        },
         icon: values.icon,
       },
       {

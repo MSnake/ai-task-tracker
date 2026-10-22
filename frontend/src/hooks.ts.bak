@@ -1,0 +1,93 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { api } from './api/client';
+import type { Task, TaskInput, TaskStatus } from './api/types';
+import { useToast } from './components/Toast';
+
+export type IconChange =
+  | { kind: 'keep' }
+  | { kind: 'default' }
+  | { kind: 'emoji'; emoji: string }
+  | { kind: 'file'; file: File };
+
+export const TASKS_KEY = ['tasks'] as const;
+export const taskKey = (id: string) => ['task', id] as const;
+
+export function useTasks() {
+  return useQuery({ queryKey: TASKS_KEY, queryFn: api.listTasks, refetchInterval: 10_000 });
+}
+
+export function useTask(id: string) {
+  return useQuery({ queryKey: taskKey(id), queryFn: () => api.getTask(id), refetchInterval: 5_000 });
+}
+
+/** Смена статуса с оптимистичным обновлением доски и откатом при ошибке. */
+export function useMoveTask() {
+  const client = useQueryClient();
+  const notify = useToast();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: TaskStatus }) => api.changeStatus(id, status),
+    onMutate: async ({ id, status }) => {
+      await client.cancelQueries({ queryKey: TASKS_KEY });
+      const previous = client.getQueryData<Task[]>(TASKS_KEY);
+      client.setQueryData<Task[]>(TASKS_KEY, (tasks) =>
+        tasks?.map((task) => (task.id === id ? { ...task, status } : task)),
+      );
+      return { previous };
+    },
+    onError: (error, _variables, context) => {
+      if (context?.previous) {
+        client.setQueryData(TASKS_KEY, context.previous);
+      }
+      notify(error instanceof Error ? error.message : 'Не удалось переместить задачу');
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: TASKS_KEY }),
+  });
+}
+
+async function applyIcon(id: string, change: IconChange): Promise<void> {
+  if (change.kind === 'emoji') {
+    await api.setEmoji(id, change.emoji);
+  } else if (change.kind === 'file') {
+    await api.uploadIcon(id, change.file);
+  } else if (change.kind === 'default') {
+    await api.resetIcon(id);
+  }
+}
+
+/** Создание или редактирование задачи вместе с изменением иконки. */
+export function useSaveTask() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, input, icon }: { id?: string; input: TaskInput; icon: IconChange }) => {
+      const saved = id ? await api.updateTask(id, input) : await api.createTask(input);
+      await applyIcon(saved.id, icon);
+      return saved;
+    },
+    onSettled: (_data, _error, variables) => {
+      client.invalidateQueries({ queryKey: TASKS_KEY });
+      if (variables.id) {
+        client.invalidateQueries({ queryKey: taskKey(variables.id) });
+      }
+    },
+  });
+}
+
+/** Операции журнала вопросов и удаление задачи; после каждой обновляются доска и карточка. */
+export function useTaskActions(taskId: string) {
+  const client = useQueryClient();
+  const refresh = () => {
+    client.invalidateQueries({ queryKey: TASKS_KEY });
+    client.invalidateQueries({ queryKey: taskKey(taskId) });
+  };
+  const options = { onSettled: refresh };
+  return {
+    answer: useMutation({
+      mutationFn: ({ id, answer }: { id: string; answer: string }) => api.setAnswer(taskId, id, answer),
+      ...options,
+    }),
+    deleteAnswer: useMutation({ mutationFn: (id: string) => api.deleteAnswer(taskId, id), ...options }),
+    deleteQuestion: useMutation({ mutationFn: (id: string) => api.deleteQuestion(taskId, id), ...options }),
+    deleteTask: useMutation({ mutationFn: () => api.deleteTask(taskId), ...options }),
+  };
+}

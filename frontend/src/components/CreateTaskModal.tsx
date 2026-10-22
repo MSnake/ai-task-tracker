@@ -28,6 +28,7 @@ export function CreateTaskModal({ onClose }: Props) {
           description: values.description,
           dueDate: values.dueDate,
           manual: values.manual,
+          solution: values.solution,
         },
         icon: values.icon,
       },

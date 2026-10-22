@@ -1,0 +1,76 @@
+package com.tgu.tasktracker.controller;
+
+import static com.tgu.tasktracker.TestHelper.TASK_ID;
+import static org.mockito.Mockito.when;
+
+import java.time.Instant;
+
+import com.tgu.tasktracker.config.ReactiveContextFilter;
+import com.tgu.tasktracker.exception.ImpossibleOperationException;
+import com.tgu.tasktracker.exception.handler.GlobalExceptionHandler;
+import com.tgu.tasktracker.model.response.AgentRunResponseDto;
+import com.tgu.tasktracker.service.AgentLaunchService;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import reactor.core.publisher.Mono;
+
+@WebFluxTest(AgentController.class)
+@ContextConfiguration(classes = {AgentController.class, GlobalExceptionHandler.class, ReactiveContextFilter.class})
+@DisplayName("Класс AgentController")
+class AgentControllerTest {
+
+    @Autowired
+    private WebTestClient client;
+
+    @MockitoBean
+    private AgentLaunchService launchService;
+
+    private AgentRunResponseDto run(boolean forTask) {
+        return AgentRunResponseDto.builder().taskId(forTask ? TASK_ID : null).pid(7L)
+                .startedAt(Instant.parse("2026-10-22T10:00:00Z")).logFile("logs/agent/a.log").build();
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/agent/run запускает агента для всех задач")
+    void testRunAll() {
+        when(launchService.runForAll()).thenReturn(Mono.just(run(false)));
+
+        client.post().uri("/api/v1/agent/run").exchange()
+                .expectStatus().isAccepted()
+                .expectBody().jsonPath("$.pid").isEqualTo(7).jsonPath("$.taskId").doesNotExist();
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/task/{id}/agent/run запускает агента для задачи")
+    void testRunTask() {
+        when(launchService.runForTask(TASK_ID)).thenReturn(Mono.just(run(true)));
+
+        client.post().uri("/api/v1/task/" + TASK_ID + "/agent/run").exchange()
+                .expectStatus().isAccepted()
+                .expectBody().jsonPath("$.taskId").isEqualTo(TASK_ID.toString());
+    }
+
+    @Test
+    @DisplayName("Manual-задача или уже запущенный агент -> 409 с сообщением")
+    void testConflict() {
+        when(launchService.runForTask(TASK_ID)).thenReturn(Mono.error(
+                new ImpossibleOperationException("Manual", "Задача помечена как Manual: агентам запрещено брать её в работу")));
+
+        client.post().uri("/api/v1/task/" + TASK_ID + "/agent/run").exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.message").isEqualTo("Задача помечена как Manual: агентам запрещено брать её в работу");
+    }
+
+    @Test
+    @DisplayName("Некорректный идентификатор -> 400")
+    void testBadId() {
+        client.post().uri("/api/v1/task/abc/agent/run").exchange().expectStatus().isBadRequest();
+    }
+}

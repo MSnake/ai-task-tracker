@@ -27,7 +27,7 @@ claude mcp add --transport http task-tracker http://localhost:8080/mcp
 }
 ```
 
-Проверка: `tools/list` должен вернуть 9 инструментов из таблицы ниже.
+Проверка: `tools/list` должен вернуть 12 инструментов из таблицы ниже.
 
 ## Инструменты
 
@@ -42,6 +42,9 @@ claude mcp add --transport http task-tracker http://localhost:8080/mcp
 | `wait_for_answer` | `taskId`, `questionId`, `timeoutSeconds?` | Ждать ответ человека (до 50 с); `answered=true` + ответ, либо `answered=false` |
 | `record_answer` | `taskId`, `questionId`, `answer` | Записать ответ человека, полученный в консоли |
 | `get_unanswered_questions` | `taskId` | Вопросы без ответа |
+| `set_solution` | `taskId`, `markdown` | Записать решение задачи (Markdown) — раздел «Решение» в карточке |
+| `add_link` | `taskId`, `url`, `name?` | Приложить ссылку на web-ресурс (http/https) |
+| `add_artifact` | `taskId`, `fileName`, `content`, `encoding?` | Приложить файл: текст (`text`, по умолчанию) или бинарный (`base64`), до 10 МБ |
 
 Статусы: `BACKLOG`, `ANALYSE`, `DEVELOP`, `CHECKING`, `DONE`, `REVISION`. Переход между любыми статусами разрешён.
 `dueDate` — `yyyy-MM-dd` (начало дня UTC) или момент ISO-8601.
@@ -90,3 +93,21 @@ move_task DEVELOP
 Тело запросов — только UTF-8. Если вы вызываете API из консоли Windows (например, `curl -d`), русский текст может
 испортиться: сервер отклонит текст с символами `U+FFFD` (422). Передавайте тело из UTF-8 файла
 (`curl --data-binary @body.json`). MCP-клиенты кодировку выставляют сами.
+
+## Результат работы: «Решение» и вложения
+
+Если по задаче предусмотрен результат, оформите его в карточке (на усмотрение агента или человека):
+
+- `set_solution(taskId, markdown)` — текст решения в Markdown (заголовки, списки, код, таблицы; сырой HTML не выполняется);
+- `add_artifact(taskId, fileName, content, encoding?)` — документы (`docx`, `txt`, `json`, `md`, `pdf`, `xlsx`…) и
+  картинки (`jpg`, `png`, `gif`, `webp`…); они скачиваются из карточки;
+- `add_link(taskId, url, name?)` — ссылки на web-ресурсы; открываются в новой вкладке.
+
+Эти инструменты, как и остальные изменяющие, недоступны для задач с меткой Manual.
+
+## Запуск агента из интерфейса
+
+Человек запускает агента кнопкой с картинкой: над доской — для всех задач без метки Manual, в карточке задачи —
+для выполнения или продолжения конкретной задачи (у Manual-задач кнопки нет). Сервер запускает команду
+`app.agent.command` (по умолчанию `pi -p "{prompt}"`), в задании указан UUID задачи. Агент начинает с `get_task`
+и работает по этому руководству. Вывод агента — в `logs/agent/`.

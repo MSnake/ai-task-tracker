@@ -35,6 +35,7 @@ describe('TaskForm', () => {
       title: 'Новая задача',
       description: '',
       manual: false,
+      solution: '',
       dueDate: null,
       icon: { kind: 'keep' },
     });

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 
 import { useSaveTask, useTask, useTaskActions } from '../hooks';
 import { formatDateTime, formatDueDate } from '../utils/format';
+import { ArtifactList } from './ArtifactList';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Markdown } from './Markdown';
 import { QuestionLog } from './QuestionLog';
 import { TaskForm } from './TaskForm';
 import type { TaskFormValues } from './TaskForm';
@@ -54,6 +56,7 @@ export function TaskModal({ taskId, onClose }: Props) {
           description: values.description,
           dueDate: values.dueDate,
           manual: values.manual,
+          solution: values.solution,
         },
         icon: values.icon,
       },
@@ -73,6 +76,9 @@ export function TaskModal({ taskId, onClose }: Props) {
       },
     });
   };
+
+  const artifactBusy =
+    actions.uploadArtifact.isPending || actions.addLink.isPending || actions.deleteArtifact.isPending;
 
   const busy = actions.answer.isPending || actions.deleteAnswer.isPending || actions.deleteQuestion.isPending;
 
@@ -122,6 +128,21 @@ export function TaskModal({ taskId, onClose }: Props) {
               </div>
             </dl>
             <p className="task-view__description">{task.description || 'Описание не заполнено'}</p>
+            <section className="solution" aria-label="Решение">
+              <h3 className="log__title">Решение</h3>
+              {task.solution?.trim() ? (
+                <Markdown>{task.solution}</Markdown>
+              ) : (
+                <p className="log__empty">Решение пока не заполнено</p>
+              )}
+            </section>
+            <ArtifactList
+              artifacts={task.artifacts ?? []}
+              busy={artifactBusy}
+              onUpload={(file) => actions.uploadArtifact.mutate(file, { onError: fail })}
+              onAddLink={(url, name) => actions.addLink.mutate({ url, name }, { onError: fail })}
+              onDelete={(id) => actions.deleteArtifact.mutate(id, { onError: fail })}
+            />
             <QuestionLog
               questions={task.questions ?? []}
               busy={busy}

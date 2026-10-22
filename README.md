@@ -33,6 +33,22 @@ cd frontend && npm ci && npm run dev
 
 Документация API: <http://localhost:8080/swagger-ui.html>, схема — `/v3/api-docs`.
 
+## Запуск агентов из интерфейса
+
+Кнопка с картинкой над доской запускает агента для всех задач без метки Manual, кнопка в карточке — для одной задачи.
+Сервер выполняет внешнюю команду из `app.agent.command` (без shell, `{prompt}` — задание агенту; по умолчанию
+`pi -p {prompt}`), вывод пишется в `logs/agent/`. На Windows укажите `pi.cmd` (и убедитесь, что MCP-сервер
+`task-tracker` подключён к агенту). Пример переопределения через переменные окружения:
+`APP_AGENT_COMMAND_0=pi.cmd APP_AGENT_COMMAND_1=-p APP_AGENT_COMMAND_2={prompt}`.
+Отключить запуск: `APP_AGENT_ENABLED=false`. Запуск Manual-задач запрещён; пока агент для той же цели работает, повторный запуск отклоняется.
+
+> Эти кнопки выполняют команду на сервере: не открывайте API в недоверенную сеть.
+
+## Решение и вложения
+
+В карточке задачи есть раздел «Решение» (Markdown) и «Вложения»: файлы (docx, txt, json, md, pdf, xlsx, jpg, png… до 10 МБ)
+скачиваются, ссылки http/https открываются в новой вкладке. Агенты пишут их через `set_solution`, `add_artifact`, `add_link`.
+
 ## Подключение агента к MCP
 
 Endpoint: `http://localhost:8080/mcp` (Streamable HTTP). Например, для Claude Code:

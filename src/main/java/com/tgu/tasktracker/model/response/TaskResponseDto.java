@@ -47,6 +47,12 @@ public class TaskResponseDto implements ResponseEntity {
     @Schema(description = "Адрес картинки-иконки (для типа IMAGE)", example = "/api/v1/task/0b6f.../icon")
     private String iconUrl;
 
+    @Schema(description = "Решение задачи (Markdown); только в карточке задачи")
+    private String solution;
+
+    @Schema(description = "Артефакты выполнения: файлы и ссылки (только в карточке задачи)")
+    private List<TaskArtifactResponseDto> artifacts;
+
     @Schema(description = "Метка Manual: агентам запрещено брать задачу в работу", example = "false")
     private Boolean manual;
 

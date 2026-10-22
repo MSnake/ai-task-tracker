@@ -1,4 +1,4 @@
-import type { Question, Task, TaskInput, TaskStatus } from './types';
+import type { AgentRun, Artifact, Question, Task, TaskInput, TaskStatus } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -60,6 +60,19 @@ export const api = {
     return request<Task>(`${BASE}/${id}/icon`, { method: 'PUT', body: form });
   },
   resetIcon: (id: string) => request<Task>(`${BASE}/${id}/icon`, { method: 'DELETE' }),
+
+  uploadArtifact: (taskId: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<Artifact>(`${BASE}/${taskId}/artifact`, { method: 'POST', body: form });
+  },
+  addLink: (taskId: string, url: string, name: string) =>
+    request<Artifact>(`${BASE}/${taskId}/artifact/link`, json('POST', { url, name })),
+  deleteArtifact: (taskId: string, id: string) =>
+    request<void>(`${BASE}/${taskId}/artifact/${id}`, { method: 'DELETE' }),
+
+  runAgent: () => request<AgentRun>('/api/v1/agent/run', { method: 'POST' }),
+  runAgentForTask: (taskId: string) => request<AgentRun>(`${BASE}/${taskId}/agent/run`, { method: 'POST' }),
 
   addQuestion: (taskId: string, text: string) =>
     request<Question>(`${BASE}/${taskId}/question`, json('POST', { text })),

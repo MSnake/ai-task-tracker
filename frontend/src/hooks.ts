@@ -88,6 +88,23 @@ export function useTaskActions(taskId: string) {
     }),
     deleteAnswer: useMutation({ mutationFn: (id: string) => api.deleteAnswer(taskId, id), ...options }),
     deleteQuestion: useMutation({ mutationFn: (id: string) => api.deleteQuestion(taskId, id), ...options }),
+    uploadArtifact: useMutation({ mutationFn: (file: File) => api.uploadArtifact(taskId, file), ...options }),
+    addLink: useMutation({
+      mutationFn: ({ url, name }: { url: string; name: string }) => api.addLink(taskId, url, name),
+      ...options,
+    }),
+    deleteArtifact: useMutation({ mutationFn: (id: string) => api.deleteArtifact(taskId, id), ...options }),
     deleteTask: useMutation({ mutationFn: () => api.deleteTask(taskId), ...options }),
   };
+}
+
+/** Запуск агента: для одной задачи или (без идентификатора) для всех задач без метки Manual. */
+export function useRunAgent() {
+  const notify = useToast();
+  return useMutation({
+    mutationFn: (taskId?: string) => (taskId ? api.runAgentForTask(taskId) : api.runAgent()),
+    onSuccess: (run) =>
+      notify(run.taskId ? 'Агент запущен для задачи' : 'Агент запущен для задач без метки Manual'),
+    onError: (error) => notify(error instanceof Error ? error.message : 'Не удалось запустить агента'),
+  });
 }

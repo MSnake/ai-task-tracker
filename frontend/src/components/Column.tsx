@@ -9,10 +9,11 @@ interface Props {
   tasks: Task[];
   loading?: boolean;
   onOpen: (id: string) => void;
+  onRunAgent?: (id: string) => void;
 }
 
 /** Колонка доски со счётчиком; принимает перетаскиваемые карточки. */
-export function Column({ status, title, tasks, loading = false, onOpen }: Props) {
+export function Column({ status, title, tasks, loading = false, onOpen, onRunAgent }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
 
   return (
@@ -36,7 +37,7 @@ export function Column({ status, title, tasks, loading = false, onOpen }: Props)
           </>
         )}
         {!loading && tasks.length === 0 && <div className="column__empty">Нет задач</div>}
-        {!loading && tasks.map((task) => <TaskCard key={task.id} task={task} onOpen={onOpen} />)}
+        {!loading && tasks.map((task) => <TaskCard key={task.id} task={task} onOpen={onOpen} onRunAgent={onRunAgent} />)}
       </div>
     </section>
   );
