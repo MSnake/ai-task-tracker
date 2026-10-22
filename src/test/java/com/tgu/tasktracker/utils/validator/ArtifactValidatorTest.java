@@ -71,5 +71,26 @@ class ArtifactValidatorTest {
                 assertThrows(ValidationException.class, () -> validator.validateLink(url, null), url);
             }
         }
+        }
+
+    @Nested
+    @DisplayName("Просмотр в браузере")
+    class View {
+
+        @Test
+        void testViewable() {
+            assertEquals("image/png", ArtifactValidator.viewContentType("a.PNG"));
+            assertEquals("application/pdf", ArtifactValidator.viewContentType("a.pdf"));
+            assertEquals("text/plain; charset=utf-8", ArtifactValidator.viewContentType("a.md"));
+            assertEquals("text/plain; charset=utf-8", ArtifactValidator.viewContentType("a.json"));
+        }
+
+        @Test
+        @DisplayName("docx, xlsx, svg и файлы без расширения открыть нельзя")
+        void testNotViewable() {
+            for (String name : new String[]{"a.docx", "a.xlsx", "a.svg", "a.html", "noext"}) {
+                assertEquals(null, ArtifactValidator.viewContentType(name), name);
+            }
+        }
     }
 }

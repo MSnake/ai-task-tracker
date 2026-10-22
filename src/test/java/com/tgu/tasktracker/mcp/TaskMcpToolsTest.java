@@ -30,6 +30,7 @@ import com.tgu.tasktracker.mapper.entity.TaskQuestionEntityMapperImpl;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
 import com.tgu.tasktracker.model.response.TaskQuestionResponseDto;
 import com.tgu.tasktracker.model.response.TaskResponseDto;
+import com.tgu.tasktracker.service.ActorType;
 import com.tgu.tasktracker.service.TaskBoardService;
 import com.tgu.tasktracker.service.TaskDetails;
 import com.tgu.tasktracker.service.TaskSummary;
@@ -101,7 +102,7 @@ class TaskMcpToolsTest {
         @Test
         void testOk() {
             when(boardService.getTask(TASK_ID)).thenReturn(Mono.just(
-                    new TaskDetails(createTestTask(TaskStatus.DEVELOP), List.of(createTestQuestion("PDF")))));
+                    new TaskDetails(createTestTask(TaskStatus.IN_PROGRESS), List.of(createTestQuestion("PDF")))));
 
             TaskResponseDto dto = tools.getTask(TASK);
 
@@ -164,16 +165,33 @@ class TaskMcpToolsTest {
 
         @Test
         void testMove() {
-            when(boardService.changeStatus(TASK_ID, TaskStatus.REVISION))
+            when(boardService.changeStatus(TASK_ID, TaskStatus.REVISION, ActorType.AGENT))
                     .thenReturn(Mono.just(createTestTask(TaskStatus.REVISION)));
 
             assertEquals(TaskStatus.REVISION, tools.moveTask(TASK, "REVISION").getStatus());
         }
 
         @Test
+        @DisplayName("Агент не может перевести задачу в DONE")
+        void testMoveDone() {
+            when(boardService.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.AGENT)).thenReturn(Mono.error(
+                    new ImpossibleOperationException("DONE is human only", "Перевести задачу в Done может только человек")));
+
+            assertThrows(ImpossibleOperationException.class, () -> tools.moveTask(TASK, "DONE"));
+        }
+
+        @Test
+        void testMoveChecking() {
+            when(boardService.changeStatus(TASK_ID, TaskStatus.CHECKING, ActorType.AGENT))
+                    .thenReturn(Mono.just(createTestTask(TaskStatus.CHECKING)));
+
+            assertEquals(TaskStatus.CHECKING, tools.moveTask(TASK, "CHECKING").getStatus());
+        }
+
+        @Test
         @DisplayName("Перемещение неизвестной задачи")
         void testMoveNotFound() {
-            when(boardService.changeStatus(eq(TASK_ID), any())).thenReturn(Mono.error(
+            when(boardService.changeStatus(eq(TASK_ID), any(), eq(ActorType.AGENT))).thenReturn(Mono.error(
                     new NotFoundException("Task not found", "Задача не найдена")));
 
             assertThrows(NotFoundException.class, () -> tools.moveTask(TASK, "DONE"));
@@ -185,11 +203,11 @@ class TaskMcpToolsTest {
             when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.error(
                     new ImpossibleOperationException("marked Manual", "Задача помечена как Manual")));
 
-            when(boardService.changeStatus(any(), any())).thenReturn(Mono.empty());
+            when(boardService.changeStatus(any(), any(), any())).thenReturn(Mono.empty());
             when(boardService.addQuestion(any(), any())).thenReturn(Mono.empty());
             when(boardService.setAnswer(any(), any(), any())).thenReturn(Mono.empty());
             when(boardService.patchTask(any(), any(), any(), any())).thenReturn(Mono.empty());
-            assertThrows(ImpossibleOperationException.class, () -> tools.moveTask(TASK, "DEVELOP"));
+            assertThrows(ImpossibleOperationException.class, () -> tools.moveTask(TASK, "IN_PROGRESS"));
             assertThrows(ImpossibleOperationException.class, () -> tools.askQuestion(TASK, "?"));
             assertThrows(ImpossibleOperationException.class, () -> tools.recordAnswer(TASK, QUESTION, "A"));
             assertThrows(ImpossibleOperationException.class, () -> tools.updateTask(TASK, "Н", null, null));
@@ -199,7 +217,7 @@ class TaskMcpToolsTest {
         @DisplayName("Перемещение в неизвестный статус")
         void testMoveBadStatus() {
             assertThrows(ValidationException.class, () -> tools.moveTask(TASK, "ARCHIVE"));
-            verify(boardService, never()).changeStatus(any(), any());
+            verify(boardService, never()).changeStatus(any(), any(), any());
         }
     }
 

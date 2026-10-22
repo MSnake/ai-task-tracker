@@ -1,4 +1,4 @@
-export type TaskStatus = 'BACKLOG' | 'ANALYSE' | 'DEVELOP' | 'CHECKING' | 'DONE' | 'REVISION';
+export type TaskStatus = 'BACKLOG' | 'ANALYSE' | 'IN_PROGRESS' | 'CHECKING' | 'DONE' | 'REVISION';
 
 export type TaskIconType = 'DEFAULT' | 'EMOJI' | 'IMAGE';
 
@@ -42,7 +42,7 @@ export interface TaskInput {
 export const BOARD_STATUSES: { status: TaskStatus; title: string }[] = [
   { status: 'BACKLOG', title: 'Backlog' },
   { status: 'ANALYSE', title: 'Analyse' },
-  { status: 'DEVELOP', title: 'Develop' },
+  { status: 'IN_PROGRESS', title: 'InProgress' },
   { status: 'CHECKING', title: 'Checking' },
   { status: 'DONE', title: 'Done' },
 ];
@@ -57,6 +57,7 @@ export interface Artifact {
   contentType?: string | null;
   size?: number | null;
   url: string;
+  viewUrl?: string | null;
   createTime: string;
 }
 

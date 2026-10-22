@@ -14,6 +14,7 @@ import com.tgu.tasktracker.mapper.function.TaskResultMapper;
 import com.tgu.tasktracker.model.response.TaskArtifactResponseDto;
 import com.tgu.tasktracker.model.response.TaskQuestionResponseDto;
 import com.tgu.tasktracker.model.response.TaskResponseDto;
+import com.tgu.tasktracker.service.ActorType;
 import com.tgu.tasktracker.service.TaskBoardService;
 import com.tgu.tasktracker.utils.ParseUtils;
 
@@ -68,7 +69,7 @@ public class TaskMcpTools {
     }
 
     @Tool(name = "list_tasks", description = "List tasks of the kanban board with question counters. "
-            + "Optional status filter: BACKLOG, ANALYSE, DEVELOP, CHECKING, DONE, REVISION.")
+            + "Optional status filter: BACKLOG, ANALYSE, IN_PROGRESS, CHECKING, DONE, REVISION.")
     public List<TaskResponseDto> listTasks(
             @ToolParam(description = "Optional status filter", required = false) String status) {
         TaskStatus parsed = ParseUtils.parseStatus(status);
@@ -142,14 +143,15 @@ public class TaskMcpTools {
                 .map(artifactMapper::entityToResponseDto));
     }
 
-    @Tool(name = "move_task", description = "Move a task to any status: BACKLOG, ANALYSE, DEVELOP, CHECKING, DONE, REVISION. "
+    @Tool(name = "move_task", description = "Move a task to a status: BACKLOG, ANALYSE, IN_PROGRESS, CHECKING, REVISION. "
+            + "Agents can NOT move a task to DONE (the call fails): only a human does that, move the finished task to CHECKING. "
             + "Skipping stages is allowed. Do not move Manual tasks. ask_question moves the task to REVISION by itself.")
     public TaskResponseDto moveTask(
             @ToolParam(description = "Task UUID") String taskId,
             @ToolParam(description = "Target status") String status) {
         UUID id = ParseUtils.parseUuid(taskId, "taskId");
         TaskStatus parsed = ParseUtils.parseStatus(status);
-        return await(boardService.getTaskForAgent(id).then(boardService.changeStatus(id, parsed)).map(taskMapper::entityToResponseDto));
+        return await(boardService.getTaskForAgent(id).then(boardService.changeStatus(id, parsed, ActorType.AGENT)).map(taskMapper::entityToResponseDto));
     }
 
     @Tool(name = "ask_question", description = "Record a question of the agent to the human and move the task to REVISION. Returns questionId."

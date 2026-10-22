@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Человек и знак вопроса">
+  <rect x="4" y="4" width="56" height="56" rx="18" fill="#ffffff" stroke="#111111" stroke-width="3"/>
+  <circle cx="22" cy="21" r="7" fill="#8fc7ff" stroke="#111111" stroke-width="2"/>
+  <path d="M9 40c0-7.5 5.8-12 13-12s13 4.5 13 12" fill="#8fc7ff" stroke="#111111" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="44" cy="22" r="10" fill="#8fc7ff"/>
+  <text x="44" y="28" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#111111">?</text>
+  <rect x="14" y="46" width="36" height="6" rx="3" fill="#c9ced6"/>
+</svg>

@@ -9,6 +9,7 @@ import com.tgu.tasktracker.model.request.TaskRequestDto;
 import com.tgu.tasktracker.model.request.TaskSolutionRequestDto;
 import com.tgu.tasktracker.model.request.TaskStatusRequestDto;
 import com.tgu.tasktracker.model.response.TaskResponseDto;
+import com.tgu.tasktracker.service.ActorType;
 import com.tgu.tasktracker.service.TaskBoardService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -75,7 +76,7 @@ public class TaskController {
     @PatchMapping("/{id}/status")
     @Operation(summary = "Сменить статус задачи (допустим переход в любой статус)")
     public Mono<TaskResponseDto> changeStatus(@PathVariable UUID id, @RequestBody TaskStatusRequestDto request) {
-        return boardService.changeStatus(id, request.getStatus()).map(mapper::entityToResponseDto);
+        return boardService.changeStatus(id, request.getStatus(), ActorType.HUMAN).map(mapper::entityToResponseDto);
     }
 
     @PutMapping("/{id}/solution")

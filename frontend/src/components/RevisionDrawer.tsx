@@ -40,7 +40,7 @@ export function RevisionDrawer({ tasks, onOpen, onRunAgent }: Props) {
         {tasks.length > 0 && <span className="revision__badge">{tasks.length}</span>}
       </button>
       <div id="revision-content" className="revision__content" aria-hidden={!open}>
-        <h2 className="revision__title">Вопросы к человеку</h2>
+        <h2 className="revision__title">Ожидают ответа</h2>
         <div className="revision__list">
           {tasks.length === 0 && <div className="revision__empty">Нет задач</div>}
           {tasks.map((task) => (

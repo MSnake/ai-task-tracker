@@ -171,6 +171,59 @@ class TaskArtifactControllerTest {
     }
 
     @Nested
+    @DisplayName("GET просмотр")
+    class View {
+
+        @Test
+        void testOk() {
+            TaskArtifactEntity pdf = file();
+            pdf.setName("doc.pdf");
+            when(boardService.getViewableArtifact(TASK_ID, ARTIFACT_ID)).thenReturn(Mono.just(pdf));
+
+            client.get().uri(URL + "/" + ARTIFACT_ID + "/view").exchange()
+                    .expectStatus().isOk()
+                    .expectHeader().value("Content-Disposition", v -> {
+                        if (!v.startsWith("inline")) {
+                            throw new AssertionError("Ожидался inline: " + v);
+                        }
+                    })
+                    .expectHeader().contentType("application/pdf")
+                    .expectHeader().valueEquals("X-Content-Type-Options", "nosniff")
+                    .expectBody(byte[].class).isEqualTo(new byte[]{1, 2, 3});
+        }
+
+        @Test
+        @DisplayName("Текст отдаётся как text/plain с CSP sandbox")
+        void testText() {
+            TaskArtifactEntity txt = file();
+            txt.setName("a.json");
+            when(boardService.getViewableArtifact(TASK_ID, ARTIFACT_ID)).thenReturn(Mono.just(txt));
+
+            client.get().uri(URL + "/" + ARTIFACT_ID + "/view").exchange()
+                    .expectStatus().isOk()
+                    .expectHeader().value("Content-Type", v -> {
+                        if (!v.startsWith("text/plain")) {
+                            throw new AssertionError("Ожидался text/plain: " + v);
+                        }
+                    })
+                    .expectHeader().value("Content-Security-Policy", v -> {
+                        if (!v.contains("sandbox")) {
+                            throw new AssertionError("Ожидался sandbox: " + v);
+                        }
+                    });
+        }
+
+        @Test
+        @DisplayName("Файл, который нельзя открыть -> 422")
+        void testNotViewable() {
+            when(boardService.getViewableArtifact(TASK_ID, ARTIFACT_ID)).thenReturn(Mono.error(
+                    new ValidationException("not viewable", "Этот тип файла нельзя открыть для просмотра, скачайте его")));
+
+            client.get().uri(URL + "/" + ARTIFACT_ID + "/view").exchange().expectStatus().isEqualTo(422);
+        }
+    }
+
+    @Nested
     @DisplayName("DELETE")
     class Delete {
 

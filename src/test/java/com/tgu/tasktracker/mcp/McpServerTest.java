@@ -14,6 +14,7 @@ import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskArtifactEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskQuestionEntityMapperImpl;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
+import com.tgu.tasktracker.service.ActorType;
 import com.tgu.tasktracker.service.TaskBoardService;
 
 import org.junit.jupiter.api.DisplayName;
@@ -106,7 +107,7 @@ class McpServerTest {
     @DisplayName("tools/call move_task отдаёт JSON задачи")
     void testMoveTaskCall() {
         when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
-        when(boardService.changeStatus(TASK_ID, TaskStatus.REVISION))
+        when(boardService.changeStatus(TASK_ID, TaskStatus.REVISION, ActorType.AGENT))
                 .thenReturn(Mono.just(createTestTask(TaskStatus.REVISION)));
         String sessionId = initializeSession();
 

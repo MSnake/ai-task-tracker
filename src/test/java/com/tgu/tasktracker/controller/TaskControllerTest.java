@@ -21,6 +21,7 @@ import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskArtifactEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskQuestionEntityMapperImpl;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
+import com.tgu.tasktracker.service.ActorType;
 import com.tgu.tasktracker.service.TaskBoardService;
 import com.tgu.tasktracker.service.TaskDetails;
 import com.tgu.tasktracker.service.TaskSummary;
@@ -160,13 +161,13 @@ class TaskControllerTest {
 
         @Test
         void testOk() {
-            when(boardService.updateTask(eq(TASK_ID), any())).thenReturn(Mono.just(createTestTask(TaskStatus.DEVELOP)));
+            when(boardService.updateTask(eq(TASK_ID), any())).thenReturn(Mono.just(createTestTask(TaskStatus.IN_PROGRESS)));
 
             client.put().uri(URL + "/" + TASK_ID)
                     .bodyValue(Map.of("title", "Новое", "description", "Описание", "dueDate", "2026-11-01T00:00:00Z"))
                     .exchange()
                     .expectStatus().isOk()
-                    .expectBody().jsonPath("$.status").isEqualTo("DEVELOP");
+                    .expectBody().jsonPath("$.status").isEqualTo("IN_PROGRESS");
         }
 
         @Test
@@ -186,7 +187,7 @@ class TaskControllerTest {
 
         @Test
         void testOk() {
-            when(boardService.changeStatus(TASK_ID, TaskStatus.CHECKING))
+            when(boardService.changeStatus(TASK_ID, TaskStatus.CHECKING, ActorType.HUMAN))
                     .thenReturn(Mono.just(createTestTask(TaskStatus.CHECKING)));
 
             client.patch().uri(URL + "/" + TASK_ID + "/status").bodyValue(Map.of("status", "CHECKING")).exchange()
@@ -204,7 +205,7 @@ class TaskControllerTest {
         @Test
         @DisplayName("Неизвестная задача -> 404")
         void testNotFound() {
-            when(boardService.changeStatus(TASK_ID, TaskStatus.DONE)).thenReturn(Mono.error(
+            when(boardService.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.HUMAN)).thenReturn(Mono.error(
                     new NotFoundException("Task not found", "Задача не найдена")));
 
             client.patch().uri(URL + "/" + TASK_ID + "/status").bodyValue(Map.of("status", "DONE")).exchange()

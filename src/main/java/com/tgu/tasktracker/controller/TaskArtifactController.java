@@ -10,6 +10,7 @@ import com.tgu.tasktracker.model.request.TaskLinkRequestDto;
 import com.tgu.tasktracker.model.response.TaskArtifactResponseDto;
 import com.tgu.tasktracker.service.TaskBoardService;
 import com.tgu.tasktracker.utils.FilePartUtils;
+import com.tgu.tasktracker.utils.validator.ArtifactValidator;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -75,6 +76,22 @@ public class TaskArtifactController {
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'; sandbox")
                 .body(artifact.getData()));
+    }
+
+    @GetMapping("/{id}/view")
+    @Operation(summary = "Открыть файл-артефакт в браузере без скачивания (картинки, pdf, txt, md, json)")
+    public Mono<ResponseEntity<byte[]>> view(@PathVariable UUID taskId, @PathVariable UUID id) {
+        return boardService.getViewableArtifact(taskId, id).map(artifact -> {
+            String contentType = ArtifactValidator.viewContentType(artifact.getName());
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(contentType))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                            .filename(artifact.getName(), StandardCharsets.UTF_8).build().toString())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header("Content-Security-Policy", contentType.equals("application/pdf")
+                            ? "default-src 'none'" : "default-src 'none'; img-src 'self'; sandbox")
+                    .body(artifact.getData());
+        });
     }
 
     @DeleteMapping("/{id}")

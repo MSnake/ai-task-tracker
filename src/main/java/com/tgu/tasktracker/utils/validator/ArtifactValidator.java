@@ -2,6 +2,7 @@ package com.tgu.tasktracker.utils.validator;
 
 import java.net.URI;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
@@ -21,6 +22,13 @@ public class ArtifactValidator {
 
     private static final int MAX_NAME_LENGTH = 255;
     private static final int MAX_URL_LENGTH = 2048;
+
+    /** Расширения, которые можно открыть в браузере без скачивания, и их безопасный тип содержимого. */
+    private static final Map<String, String> VIEWABLE_TYPES = Map.ofEntries(
+            Map.entry("jpg", "image/jpeg"), Map.entry("jpeg", "image/jpeg"), Map.entry("png", "image/png"),
+            Map.entry("gif", "image/gif"), Map.entry("webp", "image/webp"), Map.entry("pdf", "application/pdf"),
+            Map.entry("txt", "text/plain; charset=utf-8"), Map.entry("md", "text/plain; charset=utf-8"),
+            Map.entry("json", "text/plain; charset=utf-8"));
 
     private final AppProperties properties;
 
@@ -73,6 +81,14 @@ public class ArtifactValidator {
         if (Objects.nonNull(name) && name.length() > MAX_NAME_LENGTH) {
             throw new ValidationException("Link name is too long: " + name.length(), "Слишком длинное название ссылки");
         }
+    }
+
+    /**
+     * Тип содержимого для просмотра в браузере, определяется по расширению (а не по данным клиента);
+     * {@code null}, если файл нельзя открыть без скачивания.
+     */
+    public static String viewContentType(String fileName) {
+        return Objects.isNull(fileName) ? null : VIEWABLE_TYPES.get(extension(fileName));
     }
 
     /**

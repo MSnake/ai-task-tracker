@@ -137,12 +137,17 @@ public class TaskBoardService {
     }
 
     /**
-     * Смена статуса на любой (порядок этапов не ограничен).
+     * Смена статуса на любой (порядок этапов не ограничен). Перевести задачу в {@link TaskStatus#DONE}
+     * может только человек: агенту максимум доступен {@link TaskStatus#CHECKING}.
      */
     @Transactional
-    public Mono<TaskEntity> changeStatus(UUID taskId, TaskStatus status) {
+    public Mono<TaskEntity> changeStatus(UUID taskId, TaskStatus status, ActorType actor) {
         if (Objects.isNull(status)) {
             return Mono.error(new ValidationException("Task status is required", "Статус задачи обязателен"));
+        }
+        if (status == TaskStatus.DONE && actor != ActorType.HUMAN) {
+            return Mono.error(new ImpossibleOperationException("Agents must not move a task to DONE: " + taskId,
+                    "Перевести задачу в Done может только человек"));
         }
         return taskService.getById(taskId).flatMap(task -> {
             task.setStatus(status);
@@ -362,6 +367,17 @@ public class TaskBoardService {
                 .filter(artifact -> artifact.getType() == TaskArtifactType.FILE)
                 .switchIfEmpty(Mono.error(new ValidationException("Artifact is not a file: " + artifactId,
                         "Вложение не является файлом")));
+    }
+
+    /**
+     * Файл-артефакт для просмотра в браузере; типы, которые нельзя открыть без скачивания, отклоняются.
+     */
+    public Mono<TaskArtifactEntity> getViewableArtifact(UUID taskId, UUID artifactId) {
+        return getFileArtifact(taskId, artifactId).flatMap(artifact -> Objects.isNull(
+                ArtifactValidator.viewContentType(artifact.getName()))
+                ? Mono.<TaskArtifactEntity>error(new ValidationException("Artifact is not viewable: " + artifactId,
+                "Этот тип файла нельзя открыть для просмотра, скачайте его"))
+                : Mono.just(artifact));
     }
 
     /**

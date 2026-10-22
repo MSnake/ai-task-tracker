@@ -37,7 +37,7 @@ claude mcp add --transport http task-tracker http://localhost:8080/mcp
 | `get_task` | `taskId` | Задача с журналом вопросов и ответов |
 | `create_task` | `title`, `description?`, `dueDate?` | Создать задачу в `BACKLOG` (без метки Manual) |
 | `update_task` | `taskId`, `title?`, `description?`, `dueDate?` | Изменить только переданные поля |
-| `move_task` | `taskId`, `status` | Перевести в любой статус |
+| `move_task` | `taskId`, `status` | Перевести в любой статус, кроме `DONE` (его ставит только человек; максимум — `CHECKING`) |
 | `ask_question` | `taskId`, `text` | Записать вопрос и **сразу перевести задачу в `REVISION`**; возвращает `questionId` |
 | `wait_for_answer` | `taskId`, `questionId`, `timeoutSeconds?` | Ждать ответ человека (до 50 с); `answered=true` + ответ, либо `answered=false` |
 | `record_answer` | `taskId`, `questionId`, `answer` | Записать ответ человека, полученный в консоли |
@@ -46,7 +46,7 @@ claude mcp add --transport http task-tracker http://localhost:8080/mcp
 | `add_link` | `taskId`, `url`, `name?` | Приложить ссылку на web-ресурс (http/https) |
 | `add_artifact` | `taskId`, `fileName`, `content`, `encoding?` | Приложить файл: текст (`text`, по умолчанию) или бинарный (`base64`), до 10 МБ |
 
-Статусы: `BACKLOG`, `ANALYSE`, `DEVELOP`, `CHECKING`, `DONE`, `REVISION`. Переход между любыми статусами разрешён.
+Статусы: `BACKLOG`, `ANALYSE`, `IN_PROGRESS`, `CHECKING`, `DONE`, `REVISION`. Переход между статусами свободный, **кроме `DONE`: агент не может перевести задачу в `DONE` (ошибка), это делает только человек**.
 `dueDate` — `yyyy-MM-dd` (начало дня UTC) или момент ISO-8601.
 Ошибки (неизвестная задача или вопрос, неверный статус, Manual-задача) возвращаются как ошибка инструмента (`isError: true`).
 
@@ -59,8 +59,8 @@ claude mcp add --transport http task-tracker http://localhost:8080/mcp
 ## Рабочий цикл по задаче
 
 1. `get_task(taskId)` — прочитать описание и **все уточнения** из журнала; убедиться, что `manual = false`.
-2. `move_task(taskId, ANALYSE | DEVELOP | CHECKING)` — отражать этап работы.
-3. При завершении — `move_task(taskId, DONE)`.
+2. `move_task(taskId, ANALYSE | IN_PROGRESS | CHECKING)` — отражать этап работы.
+3. При завершении — `move_task(taskId, CHECKING)`; в `DONE` задачу переводит человек после проверки.
 
 ## Алгоритм «вопрос человеку»
 
@@ -70,16 +70,16 @@ claude mcp add --transport http task-tracker http://localhost:8080/mcp
    - Человек ответил **в задаче** (на доске) — `wait_for_answer` вернёт ответ, продолжайте работу.
    - Человек ответил **в консоли** — вызовите `record_answer(taskId, questionId, answer)`: ответ запишется в задачу;
      продолжайте работу.
-3. После ответа верните задачу в рабочий статус: `move_task(taskId, DEVELOP)` (или тот, в котором работали).
+3. После ответа верните задачу в рабочий статус: `move_task(taskId, IN_PROGRESS)` (или тот, в котором работали).
 
 Таймаута ожидания нет: работу по задаче не продолжайте, пока вопрос без ответа.
 
 ```
 get_task            -> описание, manual=false
-move_task DEVELOP
+move_task IN_PROGRESS
 ask_question        -> задача в REVISION, { "questionId": "…" }
 wait_for_answer     -> answered=false … answered=true, answer="…"
-move_task DEVELOP
+move_task IN_PROGRESS
 ```
 
 ## Рекомендации
@@ -100,7 +100,7 @@ move_task DEVELOP
 
 - `set_solution(taskId, markdown)` — текст решения в Markdown (заголовки, списки, код, таблицы; сырой HTML не выполняется);
 - `add_artifact(taskId, fileName, content, encoding?)` — документы (`docx`, `txt`, `json`, `md`, `pdf`, `xlsx`…) и
-  картинки (`jpg`, `png`, `gif`, `webp`…); они скачиваются из карточки;
+  картинки (`jpg`, `png`, `gif`, `webp`…); в карточке их можно скачать, а картинки, pdf, txt, md и json — ещё и открыть в новой вкладке без скачивания;
 - `add_link(taskId, url, name?)` — ссылки на web-ресурсы; открываются в новой вкладке.
 
 Эти инструменты, как и остальные изменяющие, недоступны для задач с меткой Manual.

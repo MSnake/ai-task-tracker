@@ -103,10 +103,10 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Явно указанный статус сохраняется")
         void testExplicitStatus() {
-            TaskEntity input = TaskEntity.builder().title("Новая").status(TaskStatus.DEVELOP).build();
+            TaskEntity input = TaskEntity.builder().title("Новая").status(TaskStatus.IN_PROGRESS).build();
 
             StepVerifier.create(service.createTask(input))
-                    .expectNextMatches(t -> t.getStatus() == TaskStatus.DEVELOP)
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.IN_PROGRESS)
                     .verifyComplete();
         }
 
@@ -184,7 +184,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("PUT меняет поля, но не иконку; пустой статус не затирает текущий")
         void testUpdate() {
-            TaskEntity existing = createTestTask(TaskStatus.DEVELOP);
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
             existing.setIconType(TaskIconType.EMOJI);
             existing.setIconEmoji("🚀");
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
@@ -193,7 +193,7 @@ class TaskBoardServiceTest {
             StepVerifier.create(service.updateTask(TASK_ID, source))
                     .expectNextMatches(t -> t.getTitle().equals("Новое имя")
                             && t.getDescription().equals("Новое описание")
-                            && t.getStatus() == TaskStatus.DEVELOP
+                            && t.getStatus() == TaskStatus.IN_PROGRESS
                             && t.getIconType() == TaskIconType.EMOJI && t.getDueDate() == null)
                     .verifyComplete();
         }
@@ -214,7 +214,7 @@ class TaskBoardServiceTest {
         void testChangeStatus() {
             givenTask(TaskStatus.BACKLOG);
 
-            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.CHECKING))
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.CHECKING, ActorType.HUMAN))
                     .expectNextMatches(t -> t.getStatus() == TaskStatus.CHECKING)
                     .verifyComplete();
         }
@@ -224,7 +224,7 @@ class TaskBoardServiceTest {
         void testChangeFromRevision() {
             givenTask(TaskStatus.REVISION);
 
-            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.ANALYSE))
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.ANALYSE, ActorType.HUMAN))
                     .expectNextMatches(t -> t.getStatus() == TaskStatus.ANALYSE)
                     .verifyComplete();
         }
@@ -232,7 +232,35 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Статус не указан")
         void testChangeStatusNull() {
-            StepVerifier.create(service.changeStatus(TASK_ID, null)).expectError(ValidationException.class).verify();
+            StepVerifier.create(service.changeStatus(TASK_ID, null, ActorType.HUMAN)).expectError(ValidationException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Агент не может перевести задачу в DONE, статус не меняется")
+        void testAgentCannotMoveToDone() {
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.AGENT))
+                    .expectError(ImpossibleOperationException.class).verify();
+            verify(taskService, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("Агент может перевести задачу максимум в CHECKING")
+        void testAgentMovesToChecking() {
+            givenTask(TaskStatus.IN_PROGRESS);
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.CHECKING, ActorType.AGENT))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.CHECKING)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Человек переводит задачу в DONE")
+        void testHumanMovesToDone() {
+            givenTask(TaskStatus.CHECKING);
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.HUMAN))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.DONE)
+                    .verifyComplete();
         }
 
         @Test
@@ -240,7 +268,7 @@ class TaskBoardServiceTest {
         void testChangeStatusNotFound() {
             givenNoTask();
 
-            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE)).expectError(NotFoundException.class).verify();
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.HUMAN)).expectError(NotFoundException.class).verify();
         }
 
         @Test
@@ -337,7 +365,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Добавление вопроса переводит задачу в REVISION")
         void testAddQuestion() {
-            givenTask(TaskStatus.DEVELOP);
+            givenTask(TaskStatus.IN_PROGRESS);
             TaskQuestionEntity input = TaskQuestionEntity.builder().text("Вопрос?").answer("подмена").build();
 
             StepVerifier.create(service.addQuestion(TASK_ID, input))
@@ -457,7 +485,7 @@ class TaskBoardServiceTest {
                     .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
                     .verifyComplete();
 
-            TaskEntity existing = createTestTask(TaskStatus.DEVELOP);
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
             existing.setManual(true);
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
             StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").manual(false).build()))
@@ -468,7 +496,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Редактирование без поля manual не меняет метку")
         void testManualKept() {
-            TaskEntity existing = createTestTask(TaskStatus.DEVELOP);
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
             existing.setManual(true);
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
@@ -524,7 +552,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Решение записывается и очищается пустой строкой")
         void testSolution() {
-            givenTask(TaskStatus.DEVELOP);
+            givenTask(TaskStatus.IN_PROGRESS);
 
             StepVerifier.create(service.setSolution(TASK_ID, "## Итог\n\nГотово"))
                     .expectNextMatches(t -> "## Итог\n\nГотово".equals(t.getSolution()))
@@ -537,7 +565,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Файл прикладывается, задача обновляется; путь в имени отбрасывается")
         void testAddFile() {
-            givenTask(TaskStatus.DEVELOP);
+            givenTask(TaskStatus.IN_PROGRESS);
 
             StepVerifier.create(service.addFileArtifact(TASK_ID, "docs/sub/report.docx", "application/msword", new byte[]{1}))
                     .expectNextMatches(a -> a.getType() == TaskArtifactType.FILE && "report.docx".equals(a.getName())
@@ -550,7 +578,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Неизвестный тип содержимого заменяется на octet-stream")
         void testBadContentType() {
-            givenTask(TaskStatus.DEVELOP);
+            givenTask(TaskStatus.IN_PROGRESS);
 
             StepVerifier.create(service.addFileArtifact(TASK_ID, "a.txt", "not a type", new byte[]{1}))
                     .expectNextMatches(a -> "application/octet-stream".equals(a.getContentType()))
@@ -568,7 +596,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Лимит вложений у задачи")
         void testLimit() {
-            givenTask(TaskStatus.DEVELOP);
+            givenTask(TaskStatus.IN_PROGRESS);
             when(artifactService.findLightByTaskId(TASK_ID)).thenReturn(
                     Flux.range(0, 50).map(i -> TaskArtifactEntity.builder().build()));
 
@@ -579,7 +607,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Ссылка добавляется; без названия берётся адрес")
         void testAddLink() {
-            givenTask(TaskStatus.DEVELOP);
+            givenTask(TaskStatus.IN_PROGRESS);
 
             StepVerifier.create(service.addLinkArtifact(TASK_ID, " https://example.com/x ", null))
                     .expectNextMatches(a -> a.getType() == TaskArtifactType.LINK
@@ -607,7 +635,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Удаление артефакта обновляет задачу")
         void testDelete() {
-            givenTask(TaskStatus.DEVELOP);
+            givenTask(TaskStatus.IN_PROGRESS);
             UUID id = UUID.randomUUID();
             when(artifactService.deleteByIdAndTaskId(id, TASK_ID)).thenReturn(Mono.empty());
 
@@ -623,6 +651,21 @@ class TaskBoardServiceTest {
             when(artifactService.getByIdAndTaskId(any(), any())).thenReturn(Mono.just(link));
 
             StepVerifier.create(service.getFileArtifact(TASK_ID, UUID.randomUUID()))
+                    .expectError(ValidationException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Просмотр: pdf открывается, docx -> ошибка")
+        void testViewable() {
+            TaskArtifactEntity pdf = TaskArtifactEntity.builder().type(TaskArtifactType.FILE).name("a.pdf").build();
+            TaskArtifactEntity docx = TaskArtifactEntity.builder().type(TaskArtifactType.FILE).name("a.docx").build();
+            UUID pdfId = UUID.randomUUID();
+            UUID docxId = UUID.randomUUID();
+            when(artifactService.getByIdAndTaskId(pdfId, TASK_ID)).thenReturn(Mono.just(pdf));
+            when(artifactService.getByIdAndTaskId(docxId, TASK_ID)).thenReturn(Mono.just(docx));
+
+            StepVerifier.create(service.getViewableArtifact(TASK_ID, pdfId)).expectNext(pdf).verifyComplete();
+            StepVerifier.create(service.getViewableArtifact(TASK_ID, docxId))
                     .expectError(ValidationException.class).verify();
         }
 

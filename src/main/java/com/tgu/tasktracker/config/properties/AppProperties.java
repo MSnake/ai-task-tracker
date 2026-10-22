@@ -82,7 +82,7 @@ public class AppProperties {
 
         /** Задание агенту для всех задач без метки Manual. */
         private String allPrompt = "Возьми в работу задачи без метки Manual в трекере задач через MCP-сервер "
-                + "task-tracker: вызови list_tasks и обработай задачи в статусах BACKLOG, ANALYSE, DEVELOP, CHECKING "
+                + "task-tracker: вызови list_tasks и обработай задачи в статусах BACKLOG, ANALYSE, IN_PROGRESS, CHECKING "
                 + "по docs/agent-guide.md. Задачи с меткой Manual не трогай.";
     }
 }

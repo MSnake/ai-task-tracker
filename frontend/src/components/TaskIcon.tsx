@@ -1,14 +1,15 @@
 import type { Task } from '../api/types';
 import defaultIcon from '../assets/default-task-icon.svg';
+import defaultManualIcon from '../assets/default-task-icon-manual.svg';
 
-type IconSource = Pick<Task, 'iconType' | 'iconEmoji' | 'iconUrl'>;
+type IconSource = Pick<Task, 'iconType' | 'iconEmoji' | 'iconUrl' | 'manual'>;
 
 interface Props {
   task: IconSource;
   size?: 'md' | 'lg';
 }
 
-/** Иконка задачи в круге: картинка по умолчанию, эмодзи или загруженное изображение. */
+/** Иконка задачи в круге: картинка по умолчанию (для Manual — человек со знаком вопроса), эмодзи или загруженное изображение. */
 export function TaskIcon({ task, size = 'md' }: Props) {
   let content;
   if (task.iconType === 'EMOJI' && task.iconEmoji) {
@@ -20,7 +21,12 @@ export function TaskIcon({ task, size = 'md' }: Props) {
   } else if (task.iconType === 'IMAGE' && task.iconUrl) {
     content = <img className="task-icon__img" src={task.iconUrl} alt="" />;
   } else {
-    content = <img className="task-icon__img" src={defaultIcon} alt="" />;
+    content = <img
+        className="task-icon__img"
+        src={task.manual ? defaultManualIcon : defaultIcon}
+        data-default={task.manual ? 'manual' : 'ai'}
+        alt=""
+      />;
   }
   return (
     <span className={`task-icon task-icon--${size}`} data-testid="task-icon">

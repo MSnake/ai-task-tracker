@@ -114,10 +114,10 @@ export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
 
   const preview =
     mode === 'emoji' && emoji
-      ? { iconType: 'EMOJI' as const, iconEmoji: emoji, iconUrl: null }
+      ? { iconType: 'EMOJI' as const, iconEmoji: emoji, iconUrl: null, manual }
       : mode === 'default' && iconTouched
-        ? { iconType: 'DEFAULT' as const, iconEmoji: null, iconUrl: null }
-        : { iconType: task?.iconType ?? ('DEFAULT' as const), iconEmoji: task?.iconEmoji, iconUrl: task?.iconUrl };
+        ? { iconType: 'DEFAULT' as const, iconEmoji: null, iconUrl: null, manual }
+        : { iconType: task?.iconType ?? ('DEFAULT' as const), iconEmoji: task?.iconEmoji, iconUrl: task?.iconUrl, manual };
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>

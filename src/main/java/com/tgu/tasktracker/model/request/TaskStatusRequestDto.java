@@ -16,6 +16,6 @@ import lombok.Setter;
 @Schema(description = "Запрос на смену статуса задачи")
 public class TaskStatusRequestDto implements RequestEntity {
 
-    @Schema(description = "Новый статус", example = "DEVELOP", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Новый статус", example = "IN_PROGRESS", requiredMode = Schema.RequiredMode.REQUIRED)
     private TaskStatus status;
 }

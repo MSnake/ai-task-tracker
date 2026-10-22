@@ -46,6 +46,10 @@ public class TaskArtifactResponseDto implements ResponseEntity {
             example = "/api/v1/task/0b6f.../artifact/7c1a.../download")
     private String url;
 
+    @Schema(description = "Путь просмотра файла в браузере без скачивания; null для ссылок и файлов, которые нельзя открыть",
+            example = "/api/v1/task/0b6f.../artifact/7c1a.../view")
+    private String viewUrl;
+
     @Schema(description = "Время добавления", accessMode = Schema.AccessMode.READ_ONLY)
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant createTime;

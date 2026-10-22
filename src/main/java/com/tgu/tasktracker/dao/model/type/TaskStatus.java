@@ -6,7 +6,7 @@ package com.tgu.tasktracker.dao.model.type;
 public enum TaskStatus {
     BACKLOG,
     ANALYSE,
-    DEVELOP,
+    IN_PROGRESS,
     CHECKING,
     DONE,
     REVISION

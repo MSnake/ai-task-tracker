@@ -97,3 +97,26 @@ describe('ArtifactList', () => {
     expect(formatSize(3 * 1024 * 1024)).toBe('3.0 МБ');
   });
 });
+
+describe('ArtifactList: просмотр без скачивания', () => {
+  it('кнопка «Открыть» открывает файл в новой вкладке, если тип позволяет', () => {
+    const image: Artifact = {
+      ...file, id: 'a3', name: 'screen.png', viewUrl: '/api/v1/task/t1/artifact/a3/view',
+    };
+    render(<ArtifactList artifacts={[image, file]} onUpload={vi.fn()} onAddLink={vi.fn()} onDelete={vi.fn()} />);
+
+    const open = screen.getAllByRole('link', { name: 'Открыть' });
+    expect(open).toHaveLength(1);
+    expect(open[0]).toHaveAttribute('href', image.viewUrl);
+    expect(open[0]).toHaveAttribute('target', '_blank');
+    expect(open[0]).toHaveAttribute('rel', expect.stringContaining('noopener'));
+    expect(screen.getByAltText('Превью: screen.png')).toBeInTheDocument();
+  });
+
+  it('для docx кнопки «Открыть» нет, остаётся скачивание', () => {
+    setup([file]);
+
+    expect(screen.queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'report.docx' })).toHaveAttribute('download', 'report.docx');
+  });
+});

@@ -45,7 +45,7 @@ describe('RevisionDrawer', () => {
   it('показывает заголовок и задачи с неотвеченными вопросами', () => {
     renderDrawer([makeTask({ status: 'REVISION', unansweredQuestionsCount: 2 })]);
 
-    expect(screen.getByText('Вопросы к человеку')).toBeInTheDocument();
+    expect(screen.getByText('Ожидают ответа')).toBeInTheDocument();
     expect(screen.getByText('Неотвеченных вопросов: 2')).toBeInTheDocument();
   });
 });

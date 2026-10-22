@@ -15,7 +15,7 @@
                 <constraints nullable="false"/>
             </column>
             <column name="description" type="text" remarks="Описание: что требуется сделать"/>
-            <column name="status" type="varchar(16)" defaultValue="BACKLOG" remarks="Статус задачи">
+            <column name="status" type="varchar(16)" defaultValue="BACKLOG" remarks="Статус задачи: BACKLOG, ANALYSE, IN_PROGRESS, CHECKING, DONE, REVISION">
                 <constraints nullable="false"/>
             </column>
             <column name="icon_type" type="varchar(16)" defaultValue="DEFAULT"
@@ -25,6 +25,11 @@
             <column name="icon_emoji" type="varchar(32)" remarks="Эмодзи-иконка (для типа EMOJI)"/>
             <column name="icon_content_type" type="varchar(64)" remarks="Тип содержимого картинки-иконки"/>
             <column name="icon_data" type="bytea" remarks="Содержимое картинки-иконки"/>
+            <column name="manual" type="boolean" defaultValueBoolean="false"
+                    remarks="Метка Manual: агентам запрещено брать задачу в работу">
+                <constraints nullable="false"/>
+            </column>
+            <column name="solution" type="text" remarks="Решение задачи (Markdown), может быть пустым"/>
             <column name="due_date" type="bigint" remarks="Дедлайн (epoch ms), может быть пустым"/>
             <column name="create_time" type="bigint" defaultValueComputed="${now}" remarks="Время создания (epoch ms)">
                 <constraints nullable="false"/>

@@ -28,6 +28,12 @@ export function formatSize(bytes?: number | null): string {
   return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} КБ` : `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
 }
 
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+function isImage(name: string): boolean {
+  return IMAGE_EXTENSIONS.includes(name.split('.').pop()?.toLowerCase() ?? '');
+}
+
 function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value.trim());
@@ -37,7 +43,7 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-/** Вложения задачи: файлы скачиваются, ссылки открываются в новой вкладке. */
+/** Вложения задачи: файлы скачиваются или открываются в новой вкладке без скачивания (если тип позволяет), ссылки открываются в новой вкладке. */
 export function ArtifactList({ artifacts, busy = false, onUpload, onAddLink, onDelete }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -99,6 +105,11 @@ export function ArtifactList({ artifacts, busy = false, onUpload, onAddLink, onD
               </a>
             )}
             {artifact.type === 'FILE' && <span className="artifacts__size">{formatSize(artifact.size)}</span>}
+            {artifact.type === 'FILE' && artifact.viewUrl && (
+              <a href={artifact.viewUrl} target="_blank" rel="noopener noreferrer" className="btn btn--ghost artifacts__open">
+                Открыть
+              </a>
+            )}
             <button
               type="button"
               className="icon-btn"
@@ -108,6 +119,11 @@ export function ArtifactList({ artifacts, busy = false, onUpload, onAddLink, onD
             >
               ✕
             </button>
+            {artifact.type === 'FILE' && artifact.viewUrl && isImage(artifact.name) && (
+              <a href={artifact.viewUrl} target="_blank" rel="noopener noreferrer" className="artifacts__preview-link">
+                <img className="artifacts__preview" src={artifact.viewUrl} alt={`Превью: ${artifact.name}`} loading="lazy" />
+              </a>
+            )}
           </li>
         ))}
       </ul>
