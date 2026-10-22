@@ -41,7 +41,7 @@ Endpoint: `http://localhost:8080/mcp` (Streamable HTTP). Например, дл�
 claude mcp add --transport http task-tracker http://localhost:8080/mcp
 ```
 
-Инструменты и алгоритм «вопрос человеку» (таймаут 1 час → `Revision`) — в [docs/agent-guide.md](docs/agent-guide.md).
+Инструменты, метка Manual и алгоритм «вопрос человеку» (вопрос → сразу `Revision` → `wait_for_answer`) — в [docs/agent-guide.md](docs/agent-guide.md).
 
 ## Проверка
 
@@ -58,4 +58,5 @@ cd frontend && npm run build
   картинка отдаётся отдельно: `GET /api/v1/task/{id}/icon`.
 - MCP-инструменты — `@Tool`-методы `TaskMcpTools`. Spring AI вызывает их синхронно на потоке `boundedElastic`,
   поэтому ожидание реактивной цепочки (`block()`) допущено только на этой границе.
-- Таймер «1 час → Revision» выполняет агент, сервер его не ведёт.
+- `ask_question` сам переводит задачу в `Revision`; `wait_for_answer` ожидает ответ (из UI или `record_answer`) до 50 с за вызов.
+- Метка Manual: агентам запрещено брать такие задачи (проверка в MCP-инструментах).

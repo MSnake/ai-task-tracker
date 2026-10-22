@@ -14,9 +14,8 @@ export function App() {
   return (
     <div className="app">
       <header className="app__header">
-        <h1 className="app__title">Трекер задач для ИИ-агентов</h1>
         <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
-          Добавить
+          Добавить задачу
         </button>
       </header>
       {isError && (

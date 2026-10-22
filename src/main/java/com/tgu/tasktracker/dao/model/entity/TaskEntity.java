@@ -53,6 +53,10 @@ public class TaskEntity extends BaseEntity {
     @Column("icon_data")
     private byte[] iconData;
 
+    /** Поле БД - manual. Метка Manual: агентам запрещено брать задачу в работу. */
+    @Column("manual")
+    private Boolean manual;
+
     /** Поле БД - due_date. */
     @Column("due_date")
     private Instant dueDate;

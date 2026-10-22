@@ -13,6 +13,7 @@ const EMOJI_PRESETS = ['🚀', '🤖', '🔥', '✅', '📌', '💡'];
 export interface TaskFormValues {
   title: string;
   description: string;
+  manual: boolean;
   dueDate: string | null;
   icon: IconChange;
 }
@@ -34,6 +35,7 @@ const MODES: { mode: IconMode; label: string }[] = [
 
 /** Форма создания и редактирования задачи (заголовок, описание, дедлайн, иконка). */
 export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
+  const [manual, setManual] = useState(task?.manual ?? false);
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
   const [dueDate, setDueDate] = useState(dueDateToInput(task?.dueDate));
@@ -104,7 +106,7 @@ export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
     setTitleError('');
     const icon = buildIcon();
     if (icon) {
-      onSubmit({ title: title.trim(), description, dueDate: inputToDueDate(dueDate), icon });
+      onSubmit({ title: title.trim(), description, manual, dueDate: inputToDueDate(dueDate), icon });
     }
   };
 
@@ -118,7 +120,7 @@ export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
       <label className="field">
-        <span className="field__label">Заголовок</span>
+        <span className="field__label">Название</span>
         <input
           className="input"
           value={title}
@@ -146,6 +148,12 @@ export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
       <label className="field">
         <span className="field__label">Дедлайн</span>
         <input className="input" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={manual} onChange={(event) => setManual(event.target.checked)} />
+        <span>
+          Manual <span className="field__hint">- агенты не берут задачу в работу</span>
+        </span>
       </label>
       <fieldset className="field icon-editor">
         <legend className="field__label">Иконка</legend>

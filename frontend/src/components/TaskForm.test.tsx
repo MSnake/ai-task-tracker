@@ -28,12 +28,13 @@ describe('TaskForm', () => {
     const user = userEvent.setup();
     const { onSubmit } = setup();
 
-    await user.type(screen.getByLabelText('Заголовок'), '  Новая задача ');
+    await user.type(screen.getByLabelText('Название'), '  Новая задача ');
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(onSubmit).toHaveBeenCalledWith({
       title: 'Новая задача',
       description: '',
+      manual: false,
       dueDate: null,
       icon: { kind: 'keep' },
     });
@@ -43,7 +44,7 @@ describe('TaskForm', () => {
     const user = userEvent.setup();
     const { onSubmit } = setup();
 
-    await user.type(screen.getByLabelText('Заголовок'), 'Задача');
+    await user.type(screen.getByLabelText('Название'), 'Задача');
     await user.type(screen.getByLabelText('Дедлайн'), '2026-11-01');
     await user.click(screen.getByRole('button', { name: 'Эмодзи' }));
     await user.click(screen.getByRole('button', { name: 'Эмодзи 🚀' }));
@@ -58,7 +59,7 @@ describe('TaskForm', () => {
     const user = userEvent.setup({ applyAccept: false });
     const { onSubmit } = setup();
 
-    await user.type(screen.getByLabelText('Заголовок'), 'Задача');
+    await user.type(screen.getByLabelText('Название'), 'Задача');
     await user.click(screen.getByRole('button', { name: 'Картинка' }));
     await user.upload(screen.getByLabelText('Файл иконки'), new File(['x'], 'a.gif', { type: 'image/gif' }));
 
@@ -81,8 +82,35 @@ describe('TaskForm', () => {
   it('при редактировании подставляет значения задачи', () => {
     setup(makeTask({ title: 'Старое', description: 'Описание', dueDate: '2026-12-05T00:00:00Z' }));
 
-    expect(screen.getByLabelText('Заголовок')).toHaveValue('Старое');
+    expect(screen.getByLabelText('Название')).toHaveValue('Старое');
     expect(screen.getByLabelText('Описание')).toHaveValue('Описание');
     expect(screen.getByLabelText('Дедлайн')).toHaveValue('2026-12-05');
+  });
+});
+
+describe('TaskForm: метка Manual', () => {
+  it('позволяет поставить метку при создании', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<TaskForm onSubmit={onSubmit} onCancel={() => undefined} />);
+
+    await user.type(screen.getByLabelText('Название'), 'Ручная');
+    await user.click(screen.getByLabelText(/Manual/));
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ manual: true }));
+  });
+
+  it('позволяет снять метку при редактировании', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<TaskForm task={makeTask({ manual: true })} onSubmit={onSubmit} onCancel={() => undefined} />);
+
+    const checkbox = screen.getByLabelText(/Manual/);
+    expect(checkbox).toBeChecked();
+    await user.click(checkbox);
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ manual: false }));
   });
 });

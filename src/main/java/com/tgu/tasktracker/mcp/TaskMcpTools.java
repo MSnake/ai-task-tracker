@@ -1,5 +1,6 @@
 package com.tgu.tasktracker.mcp;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,10 +36,16 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 public class TaskMcpTools {
 
-    private static final String QUESTION_FLOW = " Question flow: (1) ask the human in the console and call ask_question; "
-            + "(2) when the human answers in the console call record_answer; "
-            + "(3) if there is no answer within 1 hour call move_task(taskId, REVISION) and leave the question unanswered; "
-            + "(4) after the human clarifies, read get_task to see the answers.";
+    private static final String QUESTION_FLOW = " Question flow: (1) when you have a question, call ask_question right away - "
+            + "the task is moved to REVISION automatically and the question is stored for the human; "
+            + "(2) ask the human in the console as well; "
+            + "(3) call wait_for_answer repeatedly until it returns answered=true - the human may answer either in the "
+            + "task on the board or in the console (then call record_answer with the answer); "
+            + "(4) when answered, move the task back to your working status with move_task and continue. "
+            + "Tasks marked Manual must not be taken by agents.";
+
+    private static final int DEFAULT_WAIT_SECONDS = 30;
+    private static final int MAX_WAIT_SECONDS = 50;
 
     private final TaskBoardService boardService;
     private final TaskEntityMapper taskMapper;
@@ -49,6 +56,12 @@ public class TaskMcpTools {
      * Результат постановки вопроса.
      */
     public record AskQuestionResult(UUID questionId, TaskQuestionResponseDto question) {
+    }
+
+    /**
+     * Результат ожидания ответа.
+     */
+    public record WaitAnswerResult(boolean answered, TaskQuestionResponseDto question) {
     }
 
     @Tool(name = "list_tasks", description = "List tasks of the kanban board with question counters. "
@@ -66,7 +79,7 @@ public class TaskMcpTools {
         return await(boardService.getTask(id).map(resultMapper::detailsToResponseDto));
     }
 
-    @Tool(name = "create_task", description = "Create a task in BACKLOG. dueDate is optional: yyyy-MM-dd or ISO-8601 instant.")
+    @Tool(name = "create_task", description = "Create a task in BACKLOG (not Manual). dueDate is optional: yyyy-MM-dd or ISO-8601 instant.")
     public TaskResponseDto createTask(
             @ToolParam(description = "Task title, up to 200 characters") String title,
             @ToolParam(description = "What has to be done", required = false) String description,
@@ -76,7 +89,7 @@ public class TaskMcpTools {
         return await(boardService.createTask(task).map(taskMapper::entityToResponseDto));
     }
 
-    @Tool(name = "update_task", description = "Update title, description or deadline of a task. "
+    @Tool(name = "update_task", description = "Update title, description or deadline of a task (not allowed for Manual tasks). "
             + "Only provided parameters are changed.")
     public TaskResponseDto updateTask(
             @ToolParam(description = "Task UUID") String taskId,
@@ -84,28 +97,28 @@ public class TaskMcpTools {
             @ToolParam(description = "New description", required = false) String description,
             @ToolParam(description = "New deadline, yyyy-MM-dd", required = false) String dueDate) {
         UUID id = ParseUtils.parseUuid(taskId, "taskId");
-        return await(boardService.patchTask(id, title, description, ParseUtils.parseDueDate(dueDate))
+        return await(boardService.getTaskForAgent(id).then(boardService.patchTask(id, title, description, ParseUtils.parseDueDate(dueDate)))
                 .map(taskMapper::entityToResponseDto));
     }
 
     @Tool(name = "move_task", description = "Move a task to any status: BACKLOG, ANALYSE, DEVELOP, CHECKING, DONE, REVISION. "
-            + "Skipping stages is allowed. Use REVISION when the human has not answered your question within 1 hour.")
+            + "Skipping stages is allowed. Do not move Manual tasks. ask_question moves the task to REVISION by itself.")
     public TaskResponseDto moveTask(
             @ToolParam(description = "Task UUID") String taskId,
             @ToolParam(description = "Target status") String status) {
         UUID id = ParseUtils.parseUuid(taskId, "taskId");
         TaskStatus parsed = ParseUtils.parseStatus(status);
-        return await(boardService.changeStatus(id, parsed).map(taskMapper::entityToResponseDto));
+        return await(boardService.getTaskForAgent(id).then(boardService.changeStatus(id, parsed)).map(taskMapper::entityToResponseDto));
     }
 
-    @Tool(name = "ask_question", description = "Record a question of the agent to the human. Returns questionId."
+    @Tool(name = "ask_question", description = "Record a question of the agent to the human and move the task to REVISION. Returns questionId."
             + QUESTION_FLOW)
     public AskQuestionResult askQuestion(
             @ToolParam(description = "Task UUID") String taskId,
             @ToolParam(description = "Question text, the same as asked in the console") String text) {
         UUID id = ParseUtils.parseUuid(taskId, "taskId");
         TaskQuestionEntity question = TaskQuestionEntity.builder().text(text).build();
-        TaskQuestionResponseDto dto = await(boardService.addQuestion(id, question)
+        TaskQuestionResponseDto dto = await(boardService.getTaskForAgent(id).then(boardService.addQuestion(id, question))
                 .map(questionMapper::entityToResponseDto));
         return new AskQuestionResult(dto.getId(), dto);
     }
@@ -118,7 +131,23 @@ public class TaskMcpTools {
             @ToolParam(description = "Answer text of the human") String answer) {
         UUID id = ParseUtils.parseUuid(taskId, "taskId");
         UUID qid = ParseUtils.parseUuid(questionId, "questionId");
-        return await(boardService.setAnswer(id, qid, answer).map(questionMapper::entityToResponseDto));
+        return await(boardService.getTaskForAgent(id).then(boardService.setAnswer(id, qid, answer)).map(questionMapper::entityToResponseDto));
+    }
+
+    @Tool(name = "wait_for_answer", description = "Wait until the human answers a question (in the board or via record_answer). "
+            + "Returns answered=true with the answer, or answered=false after the timeout - then call it again."
+            + QUESTION_FLOW)
+    public WaitAnswerResult waitForAnswer(
+            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Question UUID returned by ask_question") String questionId,
+            @ToolParam(description = "Max seconds to wait, 1-" + MAX_WAIT_SECONDS + ", default 30", required = false)
+            Integer timeoutSeconds) {
+        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        UUID qid = ParseUtils.parseUuid(questionId, "questionId");
+        int seconds = Math.max(1, Math.min(timeoutSeconds == null ? DEFAULT_WAIT_SECONDS : timeoutSeconds, MAX_WAIT_SECONDS));
+        TaskQuestionResponseDto answered = boardService.awaitAnswer(id, qid, Duration.ofSeconds(seconds))
+                .map(questionMapper::entityToResponseDto).block();
+        return new WaitAnswerResult(answered != null, answered);
     }
 
     @Tool(name = "get_unanswered_questions", description = "List questions of a task that have no answer yet.")

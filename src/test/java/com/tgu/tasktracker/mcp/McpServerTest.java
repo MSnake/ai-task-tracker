@@ -97,13 +97,14 @@ class McpServerTest {
         String body = call(sessionId, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
 
         List.of("list_tasks", "get_task", "create_task", "update_task", "move_task", "ask_question",
-                        "record_answer", "get_unanswered_questions")
+                        "record_answer", "wait_for_answer", "get_unanswered_questions")
                 .forEach(name -> assertTrue(body.contains("\"" + name + "\""), "Нет инструмента " + name + ": " + body));
     }
 
     @Test
     @DisplayName("tools/call move_task отдаёт JSON задачи")
     void testMoveTaskCall() {
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
         when(boardService.changeStatus(TASK_ID, TaskStatus.REVISION))
                 .thenReturn(Mono.just(createTestTask(TaskStatus.REVISION)));
         String sessionId = initializeSession();

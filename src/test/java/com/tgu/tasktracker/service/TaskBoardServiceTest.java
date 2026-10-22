@@ -4,11 +4,13 @@ import static com.tgu.tasktracker.TestHelper.QUESTION_ID;
 import static com.tgu.tasktracker.TestHelper.TASK_ID;
 import static com.tgu.tasktracker.TestHelper.createTestQuestion;
 import static com.tgu.tasktracker.TestHelper.createTestTask;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.UUID;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
@@ -17,6 +19,7 @@ import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
@@ -30,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
@@ -322,7 +326,7 @@ class TaskBoardServiceTest {
     class Questions {
 
         @Test
-        @DisplayName("Добавление вопроса обновляет время изменения задачи")
+        @DisplayName("Добавление вопроса переводит задачу в REVISION")
         void testAddQuestion() {
             givenTask(TaskStatus.DEVELOP);
             TaskQuestionEntity input = TaskQuestionEntity.builder().text("Вопрос?").answer("подмена").build();
@@ -331,7 +335,9 @@ class TaskBoardServiceTest {
                     .expectNextMatches(q -> q.getTaskId().equals(TASK_ID) && q.getAnswer() == null)
                     .verifyComplete();
 
-            verify(taskService).touch(TASK_ID);
+            ArgumentCaptor<TaskEntity> captor = ArgumentCaptor.forClass(TaskEntity.class);
+            verify(taskService).update(captor.capture());
+            assertEquals(TaskStatus.REVISION, captor.getValue().getStatus());
         }
 
         @Test
@@ -420,6 +426,85 @@ class TaskBoardServiceTest {
             StepVerifier.create(service.getUnansweredQuestions(TASK_ID))
                     .expectNextMatches(q -> q.getAnswer() == null)
                     .verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Метка Manual и ожидание ответа")
+    class ManualAndAwait {
+
+        @Test
+        @DisplayName("Новая задача по умолчанию не Manual")
+        void testDefaultNotManual() {
+            StepVerifier.create(service.createTask(TaskEntity.builder().title("Новая").build()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getManual()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Метка Manual ставится при создании и снимается при редактировании")
+        void testSetAndClearManual() {
+            StepVerifier.create(service.createTask(TaskEntity.builder().title("Н").manual(true).build()))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
+                    .verifyComplete();
+
+            TaskEntity existing = createTestTask(TaskStatus.DEVELOP);
+            existing.setManual(true);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").manual(false).build()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getManual()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Редактирование без поля manual не меняет метку")
+        void testManualKept() {
+            TaskEntity existing = createTestTask(TaskStatus.DEVELOP);
+            existing.setManual(true);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").build()))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Агент не может взять Manual-задачу")
+        void testAgentDenied() {
+            TaskEntity manual = createTestTask(TaskStatus.BACKLOG);
+            manual.setManual(true);
+            when(taskService.getLightById(TASK_ID)).thenReturn(Mono.just(manual));
+
+            StepVerifier.create(service.getTaskForAgent(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Обычная задача доступна агенту")
+        void testAgentAllowed() {
+            givenTask(TaskStatus.BACKLOG);
+
+            StepVerifier.create(service.getTaskForAgent(TASK_ID)).expectNextCount(1).verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Ожидание возвращает ответ, как только он появился")
+        void testAwaitAnswered() {
+            givenTask(TaskStatus.REVISION);
+            when(questionService.getByIdAndTaskId(QUESTION_ID, TASK_ID))
+                    .thenReturn(Mono.just(createTestQuestion(null)), Mono.just(createTestQuestion("PDF")));
+
+            StepVerifier.create(service.awaitAnswer(TASK_ID, QUESTION_ID, Duration.ofSeconds(10)))
+                    .expectNextMatches(q -> "PDF".equals(q.getAnswer()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Без ответа ожидание завершается пустым результатом")
+        void testAwaitTimeout() {
+            givenTask(TaskStatus.REVISION);
+            when(questionService.getByIdAndTaskId(QUESTION_ID, TASK_ID)).thenReturn(Mono.just(createTestQuestion(null)));
+
+            StepVerifier.create(service.awaitAnswer(TASK_ID, QUESTION_ID, Duration.ofSeconds(2))).verifyComplete();
         }
     }
 }

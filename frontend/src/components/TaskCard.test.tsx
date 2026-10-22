@@ -35,6 +35,15 @@ describe('TaskCard', () => {
     expect(screen.getByText('Дедлайн: 01.01.2020')).toHaveClass('task-card__due--overdue');
   });
 
+  it('показывает метку Manual только у помеченных задач', () => {
+    const { unmount } = renderCard(makeTask({ manual: true }));
+    expect(screen.getByText('Manual')).toBeInTheDocument();
+    unmount();
+
+    renderCard(makeTask({ manual: false }));
+    expect(screen.queryByText('Manual')).not.toBeInTheDocument();
+  });
+
   it('показывает эмодзи вместо картинки', () => {
     renderCard(makeTask({ iconType: 'EMOJI', iconEmoji: '🚀' }));
 

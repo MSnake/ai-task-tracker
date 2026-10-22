@@ -21,6 +21,7 @@ export interface Task {
   iconUrl?: string | null;
   dueDate?: string | null;
   questionsCount?: number | null;
+  manual?: boolean | null;
   unansweredQuestionsCount?: number | null;
   questions?: Question[] | null;
   createTime: string;
@@ -29,6 +30,7 @@ export interface Task {
 
 export interface TaskInput {
   title: string;
+  manual?: boolean;
   description?: string;
   dueDate?: string | null;
   status?: TaskStatus;

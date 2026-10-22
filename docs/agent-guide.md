@@ -13,8 +13,6 @@ MCP-сервер поднимается вместе с backend, транспо�
 http://localhost:8080/mcp
 ```
 
-Примеры подключения:
-
 ```bash
 # Claude Code
 claude mcp add --transport http task-tracker http://localhost:8080/mcp
@@ -29,56 +27,60 @@ claude mcp add --transport http task-tracker http://localhost:8080/mcp
 }
 ```
 
-Проверка: `tools/list` должен вернуть 8 инструментов из таблицы ниже.
+Проверка: `tools/list` должен вернуть 9 инструментов из таблицы ниже.
 
 ## Инструменты
 
 | Инструмент | Параметры | Назначение |
 |---|---|---|
-| `list_tasks` | `status?` | Список задач со счётчиками вопросов |
+| `list_tasks` | `status?` | Список задач со счётчиками вопросов и меткой `manual` |
 | `get_task` | `taskId` | Задача с журналом вопросов и ответов |
-| `create_task` | `title`, `description?`, `dueDate?` | Создать задачу в `BACKLOG` |
+| `create_task` | `title`, `description?`, `dueDate?` | Создать задачу в `BACKLOG` (без метки Manual) |
 | `update_task` | `taskId`, `title?`, `description?`, `dueDate?` | Изменить только переданные поля |
 | `move_task` | `taskId`, `status` | Перевести в любой статус |
-| `ask_question` | `taskId`, `text` | Записать вопрос агента; возвращает `questionId` |
+| `ask_question` | `taskId`, `text` | Записать вопрос и **сразу перевести задачу в `REVISION`**; возвращает `questionId` |
+| `wait_for_answer` | `taskId`, `questionId`, `timeoutSeconds?` | Ждать ответ человека (до 50 с); `answered=true` + ответ, либо `answered=false` |
 | `record_answer` | `taskId`, `questionId`, `answer` | Записать ответ человека, полученный в консоли |
 | `get_unanswered_questions` | `taskId` | Вопросы без ответа |
 
-Статусы: `BACKLOG`, `ANALYSE`, `DEVELOP`, `CHECKING`, `DONE`, `REVISION`. Переход между любыми статусами разрешён
-(можно перескакивать этапы, выходить из `REVISION` и входить в него).
+Статусы: `BACKLOG`, `ANALYSE`, `DEVELOP`, `CHECKING`, `DONE`, `REVISION`. Переход между любыми статусами разрешён.
 `dueDate` — `yyyy-MM-dd` (начало дня UTC) или момент ISO-8601.
-Ошибки (неизвестная задача или вопрос, неверный статус) возвращаются как ошибка инструмента (`isError: true`) с понятным сообщением.
+Ошибки (неизвестная задача или вопрос, неверный статус, Manual-задача) возвращаются как ошибка инструмента (`isError: true`).
+
+## Метка «Manual»
+
+**Агенты не берут в работу задачи с меткой Manual.** Для такой задачи `update_task`, `move_task`, `ask_question` и
+`record_answer` вернут ошибку; читать её (`list_tasks`, `get_task`) можно. Перед началом работы проверьте поле `manual`
+и пропустите задачу, если оно `true`. Метку ставит и снимает человек в интерфейсе — при создании и на любом этапе.
 
 ## Рабочий цикл по задаче
 
-1. `get_task(taskId)` — прочитать описание и **все уточнения** из журнала (ответы человека, оставленные в UI).
+1. `get_task(taskId)` — прочитать описание и **все уточнения** из журнала; убедиться, что `manual = false`.
 2. `move_task(taskId, ANALYSE | DEVELOP | CHECKING)` — отражать этап работы.
 3. При завершении — `move_task(taskId, DONE)`.
 
 ## Алгоритм «вопрос человеку»
 
-1. Задайте вопрос человеку в консоли и **сразу** вызовите `ask_question(taskId, text)`. Запомните `questionId`.
-2. Ждите ответ в консоли. Когда человек ответил — `record_answer(taskId, questionId, answer)` и продолжайте работу.
-3. Если ответа **нет в течение 1 часа** — вызовите `move_task(taskId, REVISION)`. Вопрос остаётся без ответа, работу
-   по задаче остановите. Таймер ведёт агент: сервер сам задачу в `Revision` не переводит.
-4. Человек видит задачу в панели «Revision», отвечает в карточке (журнал вопросов) и/или переносит задачу в нужную колонку,
-   затем перезапускает агента. Агент начинает с `get_task(taskId)` и читает ответы в журнале.
+1. Как только возник вопрос, **сразу** вызовите `ask_question(taskId, text)`: задача автоматически уходит в `REVISION`,
+   вопрос сохраняется для человека. Запомните `questionId` и задайте тот же вопрос в консоли.
+2. Вызывайте `wait_for_answer(taskId, questionId)`, пока не вернётся `answered=true`.
+   - Человек ответил **в задаче** (на доске) — `wait_for_answer` вернёт ответ, продолжайте работу.
+   - Человек ответил **в консоли** — вызовите `record_answer(taskId, questionId, answer)`: ответ запишется в задачу;
+     продолжайте работу.
+3. После ответа верните задачу в рабочий статус: `move_task(taskId, DEVELOP)` (или тот, в котором работали).
 
-Пример последовательности:
+Таймаута ожидания нет: работу по задаче не продолжайте, пока вопрос без ответа.
 
 ```
-get_task            -> описание, журнал пуст
+get_task            -> описание, manual=false
 move_task DEVELOP
-ask_question        -> { "questionId": "…", … }
-… час без ответа …
-move_task REVISION
-— человек отвечает в UI и перезапускает агента —
-get_task            -> вопрос с ответом
+ask_question        -> задача в REVISION, { "questionId": "…" }
+wait_for_answer     -> answered=false … answered=true, answer="…"
 move_task DEVELOP
 ```
 
 ## Рекомендации
 
-- Один вопрос — один вызов `ask_question`; текст вопроса должен совпадать с заданным в консоли.
-- Не дублируйте вопросы: перед повторным запуском проверьте `get_unanswered_questions`.
+- Один вопрос — один вызов `ask_question`; текст должен совпадать с заданным в консоли.
+- Не дублируйте вопросы: после перезапуска проверьте `get_unanswered_questions`.
 - Не придумывайте ответы за человека: `record_answer` — только для реальных ответов.

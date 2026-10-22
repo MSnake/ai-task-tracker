@@ -26,7 +26,7 @@ public interface TaskEntityMapper extends BaseEntityMapper<TaskEntity> {
     TaskResponseDto entityToResponseDto(TaskEntity entity);
 
     /**
-     * Копирует редактируемые поля; статус меняется только если задан, иконка не затрагивается.
+     * Копирует редактируемые поля; статус и метка Manual меняются только если заданы, иконка не затрагивается.
      */
     @Override
     @Mapping(target = "id", ignore = true)
@@ -39,6 +39,7 @@ public interface TaskEntityMapper extends BaseEntityMapper<TaskEntity> {
     @Mapping(target = "iconContentType", ignore = true)
     @Mapping(target = "iconData", ignore = true)
     @Mapping(target = "status", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+    @Mapping(target = "manual", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void patchEntityFromEntity(TaskEntity source, @MappingTarget TaskEntity target);
 
     /**

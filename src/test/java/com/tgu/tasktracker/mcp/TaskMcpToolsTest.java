@@ -19,6 +19,7 @@ import java.util.List;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
@@ -51,6 +52,11 @@ class TaskMcpToolsTest {
 
     @Autowired
     private TaskMcpTools tools;
+
+    @org.junit.jupiter.api.BeforeEach
+    void allowAgent() {
+        when(boardService.getTaskForAgent(any())).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+    }
 
     @MockitoBean
     private TaskBoardService boardService;
@@ -171,6 +177,22 @@ class TaskMcpToolsTest {
         }
 
         @Test
+        @DisplayName("Manual-задачу агент двигать не может")
+        void testMoveManual() {
+            when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.error(
+                    new ImpossibleOperationException("marked Manual", "Задача помечена как Manual")));
+
+            when(boardService.changeStatus(any(), any())).thenReturn(Mono.empty());
+            when(boardService.addQuestion(any(), any())).thenReturn(Mono.empty());
+            when(boardService.setAnswer(any(), any(), any())).thenReturn(Mono.empty());
+            when(boardService.patchTask(any(), any(), any(), any())).thenReturn(Mono.empty());
+            assertThrows(ImpossibleOperationException.class, () -> tools.moveTask(TASK, "DEVELOP"));
+            assertThrows(ImpossibleOperationException.class, () -> tools.askQuestion(TASK, "?"));
+            assertThrows(ImpossibleOperationException.class, () -> tools.recordAnswer(TASK, QUESTION, "A"));
+            assertThrows(ImpossibleOperationException.class, () -> tools.updateTask(TASK, "Н", null, null));
+        }
+
+        @Test
         @DisplayName("Перемещение в неизвестный статус")
         void testMoveBadStatus() {
             assertThrows(ValidationException.class, () -> tools.moveTask(TASK, "ARCHIVE"));
@@ -218,6 +240,29 @@ class TaskMcpToolsTest {
                     new NotFoundException("Question not found", "Вопрос не найден")));
 
             assertThrows(NotFoundException.class, () -> tools.recordAnswer(TASK, QUESTION, "PDF"));
+        }
+
+        @Test
+        @DisplayName("wait_for_answer: ответ получен")
+        void testWaitAnswered() {
+            when(boardService.awaitAnswer(eq(TASK_ID), eq(QUESTION_ID), any()))
+                    .thenReturn(Mono.just(createTestQuestion("PDF")));
+
+            TaskMcpTools.WaitAnswerResult result = tools.waitForAnswer(TASK, QUESTION, 5);
+
+            assertEquals(true, result.answered());
+            assertEquals("PDF", result.question().getAnswer());
+        }
+
+        @Test
+        @DisplayName("wait_for_answer: ответа нет")
+        void testWaitTimeout() {
+            when(boardService.awaitAnswer(eq(TASK_ID), eq(QUESTION_ID), any())).thenReturn(Mono.empty());
+
+            TaskMcpTools.WaitAnswerResult result = tools.waitForAnswer(TASK, QUESTION, null);
+
+            assertEquals(false, result.answered());
+            assertNull(result.question());
         }
 
         @Test

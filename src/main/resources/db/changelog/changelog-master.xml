@@ -9,4 +9,5 @@
 
     <include file="db/changelog/init/changelog-1.0-create_table-task.xml"/>
     <include file="db/changelog/init/changelog-1.1-create_table-task_question.xml"/>
+    <include file="db/changelog/init/changelog-1.2-add_column-task-manual.xml"/>
 </databaseChangeLog>

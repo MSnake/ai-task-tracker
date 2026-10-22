@@ -1,5 +1,6 @@
 package com.tgu.tasktracker.service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
@@ -13,6 +14,7 @@ import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapper;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
@@ -39,6 +41,9 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 public class TaskBoardService {
 
+    /** Период опроса БД при ожидании ответа. */
+    private static final Duration ANSWER_POLL_INTERVAL = Duration.ofSeconds(2);
+
     private final TaskEntityService taskService;
     private final TaskQuestionEntityService questionService;
     private final TaskEntityMapper taskMapper;
@@ -55,6 +60,7 @@ public class TaskBoardService {
             taskValidator.validate(task);
             task.setId(null);
             task.setStatus(Objects.isNull(task.getStatus()) ? TaskStatus.BACKLOG : task.getStatus());
+            task.setManual(Boolean.TRUE.equals(task.getManual()));
             resetIconFields(task);
             return taskService.create(task);
         }).doOnSuccess(saved -> log.info("Создана задача {} со статусом {}", saved.getId(), saved.getStatus()))
@@ -199,20 +205,24 @@ public class TaskBoardService {
     }
 
     /**
-     * Добавляет вопрос агента к задаче.
+     * Добавляет вопрос агента к задаче и сразу переводит задачу в {@link TaskStatus#REVISION}.
      */
     @Transactional
     public Mono<TaskQuestionEntity> addQuestion(UUID taskId, TaskQuestionEntity question) {
         return Mono.defer(() -> {
             questionTextValidator.validate(question.getText());
-            return taskService.getLightById(taskId).flatMap(task -> {
+            return taskService.getById(taskId).flatMap(task -> {
+                task.setStatus(TaskStatus.REVISION);
+                return taskService.update(task);
+            }).flatMap(task -> {
                 question.setId(null);
                 question.setTaskId(taskId);
                 question.setAnswer(null);
                 question.setAnswerTime(null);
                 return questionService.create(question);
-            }).flatMap(saved -> taskService.touch(taskId).thenReturn(saved));
-        }).doOnSuccess(saved -> log.info("К задаче {} добавлен вопрос {}", taskId, saved.getId()))
+            });
+        }).doOnSuccess(saved -> log.info("К задаче {} добавлен вопрос {}, задача переведена в REVISION", taskId,
+                saved.getId()))
                 .doOnError(e -> log.error("Не удалось добавить вопрос к задаче {}: {}", taskId, e.getMessage()));
     }
 
@@ -265,6 +275,29 @@ public class TaskBoardService {
                 .doOnSuccess(saved -> log.info("Удалён ответ на вопрос {} задачи {}", questionId, taskId))
                 .doOnError(e -> log.error("Не удалось удалить ответ на вопрос {} задачи {}: {}", questionId, taskId,
                         e.getMessage()));
+    }
+
+    /**
+     * Задача для работы агента: если задача помечена Manual, агентам её брать в работу запрещено.
+     */
+    public Mono<TaskEntity> getTaskForAgent(UUID taskId) {
+        return taskService.getLightById(taskId).flatMap(task -> Boolean.TRUE.equals(task.getManual())
+                ? Mono.<TaskEntity>error(new ImpossibleOperationException("Task " + taskId + " is marked Manual: "
+                + "agents must not work on it", "Задача помечена как Manual: агентам запрещено брать её в работу"))
+                : Mono.just(task));
+    }
+
+    /**
+     * Ждёт ответ на вопрос не дольше {@code timeout}; если ответа нет — пустой результат.
+     * Ответ можно оставить в интерфейсе или записать агентом из консоли.
+     */
+    public Mono<TaskQuestionEntity> awaitAnswer(UUID taskId, UUID questionId, Duration timeout) {
+        long polls = Math.max(1, timeout.toMillis() / ANSWER_POLL_INTERVAL.toMillis());
+        return taskService.getLightById(taskId)
+                .thenMany(Flux.interval(Duration.ZERO, ANSWER_POLL_INTERVAL).take(polls)
+                        .concatMap(tick -> questionService.getByIdAndTaskId(questionId, taskId)))
+                .filter(question -> Objects.nonNull(question.getAnswer()))
+                .next();
     }
 
     /**
