@@ -714,22 +714,21 @@ textarea:focus-visible,
   }
 }
 
-/* Метка Manual */
-.badge-manual {
-  display: inline-block;
-  margin: 2px 0 2px 0;
-  padding: 0 8px;
-  border: 1.5px solid var(--black);
-  border-radius: 999px;
-  background: var(--white);
-  color: var(--black);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+/* Метка Manual / AI (картинки) */
+.mode-badge {
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+  border-radius: 50%;
+  box-shadow: var(--shadow);
 }
 
-.chip + .badge-manual {
-  margin-left: 6px;
+.task-card__title + .mode-badge {
+  margin: 2px 0;
+}
+
+.chip + .mode-badge {
+  margin-left: 8px;
 }
 
 .check {

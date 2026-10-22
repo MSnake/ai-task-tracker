@@ -39,6 +39,7 @@ export function TaskCard({ task, onOpen, showQuestions = false, overlay = false 
       <TaskIcon task={task} />
       <div className="task-card__body">
         <div className="task-card__title">{task.title}</div>
+        {task.manual && <span className="badge-manual">Manual</span>}
         <div className="task-card__meta">Создана: {formatDate(task.createTime)}</div>
         {task.dueDate && (
           <div className={`task-card__meta task-card__due${overdue ? ' task-card__due--overdue' : ''}`}>

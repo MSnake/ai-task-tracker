@@ -48,7 +48,12 @@ export function TaskModal({ taskId, onClose }: Props) {
     save.mutate(
       {
         id: taskId,
-        input: { title: values.title, description: values.description, dueDate: values.dueDate },
+        input: {
+          title: values.title,
+          description: values.description,
+          dueDate: values.dueDate,
+          manual: values.manual,
+        },
         icon: values.icon,
       },
       { onSuccess: () => setEditing(false), onError: fail },
@@ -98,6 +103,7 @@ export function TaskModal({ taskId, onClose }: Props) {
               <div>
                 <h2 className="dialog__title">{task.title}</h2>
                 <span className="chip">{STATUS_TITLES[task.status]}</span>
+                {task.manual && <span className="badge-manual">Manual</span>}
               </div>
             </header>
             <dl className="task-view__meta">

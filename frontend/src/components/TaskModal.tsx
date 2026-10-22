@@ -6,6 +6,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { QuestionLog } from './QuestionLog';
 import { TaskForm } from './TaskForm';
 import type { TaskFormValues } from './TaskForm';
+import { ModeBadge } from './ModeBadge';
 import { TaskIcon } from './TaskIcon';
 import { useToast } from './Toast';
 
@@ -103,7 +104,7 @@ export function TaskModal({ taskId, onClose }: Props) {
               <div>
                 <h2 className="dialog__title">{task.title}</h2>
                 <span className="chip">{STATUS_TITLES[task.status]}</span>
-                {task.manual && <span className="badge-manual">Manual</span>}
+                <ModeBadge manual={task.manual} />
               </div>
             </header>
             <dl className="task-view__meta">
