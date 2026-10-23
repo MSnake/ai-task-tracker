@@ -46,18 +46,34 @@ app:
     default-id: pi
     # известные агенты (команда без shell, {prompt} заменяется заданием); доступны те, что найдены в PATH
     # на Windows имена с расширением не нужны: pi -> pi.cmd подбирается автоматически
+    # модели LLM: model-args вставляются в команду перед заданием; список моделей берётся из models-command
+    # (формат LINES - по строке на модель, TABLE - таблица «провайдер модель ...» с заголовком) или из models;
+    # модель по умолчанию читается из JSON-файла настроек агента (default-model-file, значения default-model-fields через «/»)
     profiles:
       - id: pi
         name: pi
         command: [pi, -p, "{prompt}"]
+        model-args: [--model, "{model}"]
+        models-command: [pi, --list-models]
+        models-format: TABLE
+        default-model-file: ~/.pi/agent/settings.json
+        default-model-fields: [defaultProvider, defaultModel]
       - id: opencode
         name: OpenCode
         command: [opencode, run, "{prompt}"]
+        model-args: [--model, "{model}"]
+        models-command: [opencode, models]
+        models-format: LINES
+        default-model-file: ~/.config/opencode/opencode.jsonc
+        default-model-fields: [model]
       - id: claude
         name: Claude Code
         command: [claude, -p, "{prompt}"]
+        model-args: [--model, "{model}"]
+        models: [sonnet, opus, haiku]
       - id: codex
         name: Codex
         command: [codex, exec, "{prompt}"]
+        model-args: [-m, "{model}"]
     working-dir: .
     log-dir: logs/agent

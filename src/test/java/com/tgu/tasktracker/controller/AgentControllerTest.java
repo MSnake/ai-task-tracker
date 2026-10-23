@@ -9,9 +9,12 @@ import java.util.List;
 import com.tgu.tasktracker.config.ReactiveContextFilter;
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
+import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.handler.GlobalExceptionHandler;
 import com.tgu.tasktracker.model.response.AgentRunResponseDto;
 import com.tgu.tasktracker.service.AgentLaunchService;
+import com.tgu.tasktracker.service.AgentModelService;
+import com.tgu.tasktracker.service.AgentModels;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,6 +36,9 @@ class AgentControllerTest {
 
     @MockitoBean
     private AgentLaunchService launchService;
+
+    @MockitoBean
+    private AgentModelService modelService;
 
     private AgentRunResponseDto run(boolean forTask) {
         return AgentRunResponseDto.builder().taskId(forTask ? TASK_ID : null).pid(7L)
@@ -99,5 +105,39 @@ class AgentControllerTest {
     @DisplayName("Некорректный идентификатор -> 400")
     void testBadId() {
         client.post().uri("/api/v1/task/abc/agent/run").exchange().expectStatus().isBadRequest();
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/agent/{id}/model возвращает модели с отметкой модели по умолчанию")
+    void testListModels() {
+        when(modelService.getModels("pi")).thenReturn(Mono.just(new AgentModels(
+                List.of("openrouter/a", "openrouter/b"), "openrouter/b")));
+
+        client.get().uri("/api/v1/agent/pi/model").exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(2)
+                .jsonPath("$[0].id").isEqualTo("openrouter/a").jsonPath("$[0].isDefault").isEqualTo(false)
+                .jsonPath("$[1].id").isEqualTo("openrouter/b").jsonPath("$[1].isDefault").isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/agent/{id}/model без известной модели по умолчанию -> ни одна не помечена")
+    void testListModelsNoDefault() {
+        when(modelService.getModels("claude")).thenReturn(Mono.just(new AgentModels(List.of("sonnet"), null)));
+
+        client.get().uri("/api/v1/agent/claude/model").exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$[0].isDefault").isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/agent/{id}/model для неустановленного агента -> 404")
+    void testListModelsUnknownAgent() {
+        when(modelService.getModels("nope")).thenReturn(Mono.error(
+                new NotFoundException("Agent is not available: nope", "Агент не найден среди установленных: nope")));
+
+        client.get().uri("/api/v1/agent/nope/model").exchange()
+                .expectStatus().isNotFound()
+                .expectBody().jsonPath("$.message").isEqualTo("Агент не найден среди установленных: nope");
     }
 }

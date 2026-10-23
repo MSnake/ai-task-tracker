@@ -17,6 +17,9 @@ public class TaskValidator implements DefaultPayloadValidator<TaskEntity> {
 
     /** Максимальная длина идентификатора агента. */
     public static final int MAX_AGENT_LENGTH = 32;
+    public static final int MAX_AGENT_MODEL_LENGTH = 128;
+    /** Модель передаётся агенту аргументом команды: не может начинаться с «-» (иначе будет принята за флаг). */
+    public static final String AGENT_MODEL_PATTERN = "[A-Za-z0-9~][A-Za-z0-9_.:/@~+#-]{0," + (MAX_AGENT_MODEL_LENGTH - 1) + "}";
 
     @Override
     public void validate(TaskEntity task) {
@@ -34,6 +37,11 @@ public class TaskValidator implements DefaultPayloadValidator<TaskEntity> {
         if (StringUtils.hasText(task.getAgent()) && !task.getAgent().matches("[A-Za-z0-9_.-]{1," + MAX_AGENT_LENGTH + "}")) {
             throw new ValidationException("Task agent id is invalid: " + task.getAgent(),
                     "Идентификатор агента должен состоять из латиницы, цифр и знаков _ . - (до " + MAX_AGENT_LENGTH + " символов)");
+        }
+        if (StringUtils.hasText(task.getAgentModel()) && !task.getAgentModel().matches(AGENT_MODEL_PATTERN)) {
+            throw new ValidationException("Task agent model is invalid: " + task.getAgentModel(),
+                    "Модель должна состоять из латиницы, цифр и знаков _ . : / @ ~ + # - (до "
+                            + MAX_AGENT_MODEL_LENGTH + " символов) и не начинаться со знака -");
         }
     }
 }

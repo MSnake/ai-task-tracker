@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,9 +40,10 @@ class AgentLaunchServiceTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        properties.getAgent().setProfiles(List.of(
-                new AppProperties.Profile("pi", "pi", List.of("pi", "-p", "{prompt}")),
-                new AppProperties.Profile("codex", "Codex", List.of("codex", "exec", "{prompt}"))));
+        AppProperties.Profile pi = new AppProperties.Profile("pi", "pi", List.of("pi", "-p", "{prompt}"));
+        pi.setModelArgs(List.of("--model", "{model}"));
+        AppProperties.Profile codex = new AppProperties.Profile("codex", "Codex", List.of("codex", "exec", "{prompt}"));
+        properties.getAgent().setProfiles(List.of(pi, codex));
         when(starter.isAvailable(any())).thenReturn(true);
         service = new AgentLaunchService(properties, boardService, starter);
         when(process.pid()).thenReturn(4242L);
@@ -186,5 +188,119 @@ class AgentLaunchServiceTest {
                 .expectErrorMatches(e -> e instanceof ImpossibleOperationException i
                         && i.getUserMessage().startsWith("Не удалось запустить агента"))
                 .verify();
+    }
+
+    @Test
+    @DisplayName("Модель задачи передаётся агенту аргументами перед заданием")
+    @SuppressWarnings("unchecked")
+    void testSelectedModel() throws IOException {
+        TaskEntity task = createTestTask(TaskStatus.REVISION);
+        task.setAgent("pi");
+        task.setAgentModel("openrouter/anthropic/claude-sonnet-5.5");
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals(List.of("pi", "-p", "--model", "openrouter/anthropic/claude-sonnet-5.5"),
+                command.getValue().subList(0, 4));
+        assertTrue(command.getValue().get(4).contains(TASK_ID.toString()));
+        assertEquals(5, command.getValue().size());
+    }
+
+    @Test
+    @DisplayName("Модель не выбрана -> аргументы модели не добавляются")
+    @SuppressWarnings("unchecked")
+    void testNoModel() throws IOException {
+        TaskEntity task = createTestTask(TaskStatus.REVISION);
+        task.setAgent("pi");
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals(3, command.getValue().size());
+        assertTrue(!command.getValue().contains("--model"));
+    }
+
+    @Test
+    @DisplayName("Агент без аргументов выбора модели запускается без модели")
+    @SuppressWarnings("unchecked")
+    void testAgentWithoutModelArgs() throws IOException {
+        TaskEntity task = createTestTask(TaskStatus.REVISION);
+        task.setAgent("codex");
+        task.setAgentModel("gpt-5");
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals(3, command.getValue().size());
+    }
+
+    @Test
+    @DisplayName("Агент задачи заменён на другой -> модель чужого агента не передаётся")
+    @SuppressWarnings("unchecked")
+    void testModelDroppedOnAgentFallback() throws IOException {
+        TaskEntity task = createTestTask(TaskStatus.REVISION);
+        task.setAgent("codex");
+        task.setAgentModel("gpt-5");
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+        when(starter.isAvailable("codex")).thenReturn(false);
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals("pi", command.getValue().get(0));
+        assertTrue(!command.getValue().contains("gpt-5"));
+    }
+
+    @Test
+    @DisplayName("Запуск для всех задач идёт без выбора модели")
+    @SuppressWarnings("unchecked")
+    void testRunForAllWithoutModel() throws IOException {
+        StepVerifier.create(service.runForAll()).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertTrue(!command.getValue().contains("--model"));
+    }
+
+    @Test
+    @DisplayName("Модель не выбрана, но у агента задана модель по умолчанию в конфигурации -> она передаётся явно")
+    @SuppressWarnings("unchecked")
+    void testConfiguredDefaultModel() throws IOException {
+        properties.getAgent().getProfiles().get(0).setDefaultModel("cfg/default");
+        TaskEntity task = createTestTask(TaskStatus.REVISION);
+        task.setAgent("pi");
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(service.runForAll()).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter, times(2)).start(command.capture(), any(Path.class), any(Path.class));
+        command.getAllValues().forEach(value -> assertEquals(List.of("pi", "-p", "--model", "cfg/default"), value.subList(0, 4)));
+    }
+
+    @Test
+    @DisplayName("Выбранная в задаче модель приоритетнее модели по умолчанию из конфигурации")
+    @SuppressWarnings("unchecked")
+    void testTaskModelOverridesConfiguredDefault() throws IOException {
+        properties.getAgent().getProfiles().get(0).setDefaultModel("cfg/default");
+        TaskEntity task = createTestTask(TaskStatus.REVISION);
+        task.setAgent("pi");
+        task.setAgentModel("task/model");
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals("task/model", command.getValue().get(3));
     }
 }

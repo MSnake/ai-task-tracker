@@ -1,10 +1,10 @@
 package com.tgu.tasktracker.config.properties;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -77,6 +77,12 @@ public class AppProperties {
                 new Profile("claude", "Claude Code", List.of("claude", "-p", "{prompt}")),
                 new Profile("codex", "Codex", List.of("codex", "exec", "{prompt}")));
 
+        /** Время жизни кэша списка моделей агента. */
+        private Duration modelsCacheTtl = Duration.ofMinutes(10);
+
+        /** Максимальное время выполнения команды получения списка моделей. */
+        private Duration modelsTimeout = Duration.ofSeconds(30);
+
         /** Рабочий каталог агента. */
         private String workingDir = ".";
 
@@ -99,7 +105,6 @@ public class AppProperties {
     @Getter
     @Setter
     @NoArgsConstructor
-    @AllArgsConstructor
     public static class Profile {
 
         /** Идентификатор агента (хранится в задаче). */
@@ -110,5 +115,45 @@ public class AppProperties {
 
         /** Команда запуска; первый элемент — исполняемый файл. */
         private List<String> command;
+
+        /**
+         * Аргументы выбора модели, например {@code [--model, "{model}"]}; вставляются в команду перед заданием.
+         * Пусто — агент не поддерживает выбор модели.
+         */
+        private List<String> modelArgs = List.of();
+
+        /** Команда получения списка моделей агента; пусто — берётся {@link #models}. */
+        private List<String> modelsCommand = List.of();
+
+        /** Формат вывода {@link #modelsCommand}. */
+        private ModelsFormat modelsFormat = ModelsFormat.LINES;
+
+        /** Статический список моделей, если у агента нет команды их получения. */
+        private List<String> models = List.of();
+
+        /** Модель агента по умолчанию, заданная явно; приоритетнее {@link #defaultModelFile}. */
+        private String defaultModel;
+
+        /** JSON-файл настроек агента (допускаются комментарии), из которого читается модель по умолчанию; {@code ~} — домашний каталог. */
+        private String defaultModelFile;
+
+        /** Поля JSON-файла {@link #defaultModelFile}, значения которых через «/» образуют модель (например, провайдер и модель). */
+        private List<String> defaultModelFields = List.of();
+
+        public Profile(String id, String name, List<String> command) {
+            this.id = id;
+            this.name = name;
+            this.command = command;
+        }
+    }
+
+    /** Формат вывода команды списка моделей. */
+    public enum ModelsFormat {
+
+        /** Каждая непустая строка — идентификатор модели. */
+        LINES,
+
+        /** Таблица с заголовком: первая колонка — провайдер, вторая — модель; идентификатор {@code провайдер/модель}. */
+        TABLE
     }
 }

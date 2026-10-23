@@ -59,6 +59,10 @@ public class TaskResponseDto implements ResponseEntity {
     @Schema(description = "Выбранный для задачи агент исполнения; пусто - используется агент по умолчанию", example = "pi")
     private String agent;
 
+    @Schema(description = "Выбранная для задачи модель LLM агента; пусто - модель агента по умолчанию",
+            example = "openrouter/anthropic/claude-sonnet-5.5")
+    private String agentModel;
+
     @Schema(description = "Дедлайн", format = "date-time")
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant dueDate;

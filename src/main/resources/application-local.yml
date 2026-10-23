@@ -2,3 +2,35 @@
 logging:
   level:
     com.tgu.tasktracker: DEBUG
+
+app:
+  agent:
+    # список profiles заменяется целиком: перечислены все нужные агенты; у opencode указан полный путь к CLI
+    profiles:
+      - id: pi
+        name: pi
+        command: [pi, -p, "{prompt}"]
+        model-args: [--model, "{model}"]
+        models-command: [pi, --list-models]
+        models-format: TABLE
+        default-model-file: ~/.pi/agent/settings.json
+        default-model-fields: [defaultProvider, defaultModel]
+      - id: opencode
+        name: OpenCode
+        command: ["C:/Users/Alex/AppData/Local/Programs/@opencodedesktop/resources/opencode-cli.exe", run, "{prompt}"]
+        # модель, которую OpenCode выбирает сам (определить её по настройкам нельзя); передаётся агенту явно
+        default-model: opencode/flint-40b-free
+        model-args: [--model, "{model}"]
+        models-command: ["C:/Users/Alex/AppData/Local/Programs/@opencodedesktop/resources/opencode-cli.exe", models]
+        models-format: LINES
+        default-model-file: ~/.config/opencode/opencode.jsonc
+        default-model-fields: [model]
+      - id: claude
+        name: Claude Code
+        command: [claude, -p, "{prompt}"]
+        model-args: [--model, "{model}"]
+        models: [sonnet, opus, haiku]
+      - id: codex
+        name: Codex
+        command: [codex, exec, "{prompt}"]
+        model-args: [-m, "{model}"]

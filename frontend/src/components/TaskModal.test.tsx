@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
-import type { AgentInfo } from '../api/types';
+import type { AgentInfo, AgentModel } from '../api/types';
 import { makeTask } from '../test/fixtures';
 import { TaskModal } from './TaskModal';
 import { ToastProvider } from './Toast';
@@ -13,6 +13,14 @@ const AGENTS: AgentInfo[] = [
   { id: 'codex', name: 'Codex', isDefault: false },
 ];
 
+const MODELS: Record<string, AgentModel[]> = {
+  pi: [
+    { id: 'openai/gpt-4o-mini', isDefault: false },
+    { id: 'openrouter/anthropic/claude-sonnet-5.5', isDefault: true },
+  ],
+  codex: [{ id: 'gpt-5', isDefault: false }],
+};
+
 function jsonResponse(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 }
@@ -21,6 +29,10 @@ function renderModal(task: ReturnType<typeof makeTask>, agents: AgentInfo[] = AG
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/v1/agent') {
       return jsonResponse(agents);
+    }
+    const modelsOf = /^\/api\/v1\/agent\/([^/]+)\/model$/.exec(url);
+    if (modelsOf) {
+      return jsonResponse(MODELS[decodeURIComponent(modelsOf[1])] ?? []);
     }
     if (url.endsWith('/agent/run')) {
       return jsonResponse({ taskId: task.id, pid: 1, startedAt: '2026-10-22T10:00:00Z', logFile: 'a.log' }, 202);
@@ -87,10 +99,89 @@ describe('TaskModal', () => {
     await waitFor(() => expect(select).toHaveValue('codex'));
   });
 
+  async function openModels() {
+    const model = await screen.findByRole('combobox', { name: 'Модель LLM' });
+    await waitFor(() => expect(model).toBeEnabled());
+    await userEvent.click(model);
+    return model;
+  }
+
+  it('подтягивает модели агента и показывает название модели агента по умолчанию', async () => {
+    renderModal(makeTask({ questions: [], artifacts: [] }));
+
+    const model = await screen.findByRole('combobox', { name: 'Модель LLM' });
+    await waitFor(() => expect(model).toHaveTextContent('openrouter/anthropic/claude-sonnet-5.5 (по умолчанию)'));
+    await openModels();
+    expect(screen.getByRole('option', { name: 'openai/gpt-4o-mini' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'openrouter/anthropic/claude-sonnet-5.5 (по умолчанию)' })).toBeInTheDocument();
+  });
+
+  it('выбор модели сохраняется в задаче вместе с агентом', async () => {
+    const fetchMock = renderModal(makeTask({ questions: [], artifacts: [] }));
+
+    await openModels();
+    await userEvent.click(screen.getByRole('option', { name: 'openai/gpt-4o-mini' }));
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ agent: 'pi', agentModel: 'openai/gpt-4o-mini' });
+    });
+  });
+
+  it('показывает сохранённую в задаче модель', async () => {
+    renderModal(makeTask({ agent: 'pi', agentModel: 'openai/gpt-4o-mini', questions: [], artifacts: [] }));
+
+    const model = await screen.findByRole('combobox', { name: 'Модель LLM' });
+    await waitFor(() => expect(model).toHaveTextContent('openai/gpt-4o-mini'));
+  });
+
+  it('возврат к модели по умолчанию сбрасывает выбор в задаче', async () => {
+    const fetchMock = renderModal(
+      makeTask({ agent: 'pi', agentModel: 'openai/gpt-4o-mini', questions: [], artifacts: [] }),
+    );
+
+    const model = await screen.findByRole('combobox', { name: 'Модель LLM' });
+    await waitFor(() => expect(model).toHaveTextContent('openai/gpt-4o-mini'));
+    await openModels();
+    await userEvent.click(screen.getByRole('option', { name: 'openrouter/anthropic/claude-sonnet-5.5 (по умолчанию)' }));
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ agent: 'pi', agentModel: '' });
+    });
+  });
+
+  it('при смене агента модель сбрасывается на модель по умолчанию нового агента', async () => {
+    const fetchMock = renderModal(
+      makeTask({ agent: 'pi', agentModel: 'openai/gpt-4o-mini', questions: [], artifacts: [] }),
+    );
+
+    const agent = await screen.findByRole('combobox', { name: 'Агент исполнения' });
+    await waitFor(() => expect(agent).toHaveValue('pi'));
+    await userEvent.selectOptions(agent, 'codex');
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ agent: 'codex', agentModel: '' });
+    });
+  });
+
+  it('у агента нет известной модели по умолчанию -> пояснение, какой агент выбирает модель', async () => {
+    renderModal(makeTask({ agent: 'codex', questions: [], artifacts: [] }));
+
+    const model = await screen.findByRole('combobox', { name: 'Модель LLM' });
+    await waitFor(() => expect(model).toBeEnabled());
+    expect(model).toHaveTextContent('Модель выбирает Codex');
+    await openModels();
+    expect(screen.getByRole('option', { name: 'gpt-5' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Модель выбирает Codex' })).toBeInTheDocument();
+  });
+
   it('нет локальных агентов -> выбор и запуск недоступны', async () => {
     renderModal(makeTask({ status: 'REVISION', questions: [], artifacts: [] }), []);
 
     expect(await screen.findByRole('combobox', { name: 'Агент исполнения' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Модель LLM' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Запустить агента' })).toBeDisabled();
   });
 
@@ -108,9 +199,9 @@ describe('TaskModal', () => {
 
   it('AI-задача в любом статусе: есть выбор агента и иконка запуска', async () => {
     renderModal(makeTask({ status: 'BACKLOG', questions: [], artifacts: [] }));
-    await screen.findByRole('combobox', { name: 'Агент исполнения' });
+    const agent = await screen.findByRole('combobox', { name: 'Агент исполнения' });
     expect(screen.getByRole('button', { name: 'Запустить агента' })).toBeInTheDocument();
-    expect(screen.queryByText(/по умолчанию/)).not.toBeInTheDocument();
+    expect(within(agent).queryByText(/по умолчанию/)).not.toBeInTheDocument();
   });
 
   it('Manual-задача: нет выбора агента и кнопки запуска даже в Revision', async () => {

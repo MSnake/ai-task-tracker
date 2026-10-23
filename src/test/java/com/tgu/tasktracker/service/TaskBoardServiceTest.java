@@ -526,6 +526,57 @@ class TaskBoardServiceTest {
         }
 
         @Test
+        @DisplayName("Manual-задача создаётся без модели агента")
+        void testManualCreatedWithoutModel() {
+            StepVerifier.create(service.createTask(TaskEntity.builder().title("Н").manual(true)
+                            .agent("codex").agentModel("gpt-5").build()))
+                    .expectNextMatches(t -> t.getAgentModel() == null)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("При переводе AI-задачи в Manual модель агента сбрасывается")
+        void testModelClearedOnManual() {
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
+            existing.setAgent("codex");
+            existing.setAgentModel("gpt-5");
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").manual(true).build()))
+                    .expectNextMatches(t -> t.getAgentModel() == null)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("AI-задача сохраняет выбранную модель, а редактирование без модели её не меняет")
+        void testModelKeptForAi() {
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
+            existing.setManual(false);
+            existing.setAgentModel("old/model");
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").build()))
+                    .expectNextMatches(t -> "old/model".equals(t.getAgentModel()))
+                    .verifyComplete();
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").agentModel("new/model").build()))
+                    .expectNextMatches(t -> "new/model".equals(t.getAgentModel()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Пустая строка вместо модели сбрасывает её на модель агента по умолчанию")
+        void testModelReset() {
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
+            existing.setManual(false);
+            existing.setAgentModel("old/model");
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").agentModel("").build()))
+                    .expectNextMatches(t -> t.getAgentModel() == null)
+                    .verifyComplete();
+        }
+
+        @Test
         @DisplayName("Редактирование без поля manual не меняет метку")
         void testManualKept() {
             TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);

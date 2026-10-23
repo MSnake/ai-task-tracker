@@ -18,16 +18,16 @@ import reactor.core.publisher.Mono;
 @Repository
 public interface TaskR2dbcRepository extends R2dbcRepository<TaskEntity, UUID> {
 
-    @Query("select id, title, description, status, icon_type, icon_emoji, icon_content_type, due_date, manual, agent, "
+    @Query("select id, title, description, status, icon_type, icon_emoji, icon_content_type, due_date, manual, agent, agent_model, "
             + "create_time, create_user, last_modify_time, last_modify_user from task order by create_time, id")
     Flux<TaskEntity> findAllLight();
 
-    @Query("select id, title, description, status, icon_type, icon_emoji, icon_content_type, due_date, manual, agent, "
+    @Query("select id, title, description, status, icon_type, icon_emoji, icon_content_type, due_date, manual, agent, agent_model, "
             + "create_time, create_user, last_modify_time, last_modify_user from task "
             + "where status = :status order by create_time, id")
     Flux<TaskEntity> findAllLightByStatus(String status);
 
-    @Query("select id, title, description, status, icon_type, icon_emoji, icon_content_type, due_date, manual, agent, solution, "
+    @Query("select id, title, description, status, icon_type, icon_emoji, icon_content_type, due_date, manual, agent, agent_model, solution, "
             + "create_time, create_user, last_modify_time, last_modify_user from task where id = :id")
     Mono<TaskEntity> findLightById(UUID id);
 

@@ -23,6 +23,7 @@ export interface Task {
   questionsCount?: number | null;
   manual?: boolean | null;
   agent?: string | null;
+  agentModel?: string | null;
   unansweredQuestionsCount?: number | null;
   questions?: Question[] | null;
   solution?: string | null;
@@ -35,6 +36,7 @@ export interface TaskInput {
   title: string;
   manual?: boolean;
   agent?: string;
+  agentModel?: string;
   solution?: string;
   description?: string;
   dueDate?: string | null;
@@ -75,4 +77,10 @@ export interface AgentRun {
   pid: number;
   startedAt: string;
   logFile: string;
+}
+
+/** Модель LLM агента (provider/model); isDefault — модель агента по умолчанию. */
+export interface AgentModel {
+  id: string;
+  isDefault: boolean;
 }

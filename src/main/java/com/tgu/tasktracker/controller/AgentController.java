@@ -2,9 +2,11 @@ package com.tgu.tasktracker.controller;
 
 import java.util.UUID;
 
+import com.tgu.tasktracker.model.response.AgentModelResponseDto;
 import com.tgu.tasktracker.model.response.AgentResponseDto;
 import com.tgu.tasktracker.model.response.AgentRunResponseDto;
 import com.tgu.tasktracker.service.AgentLaunchService;
+import com.tgu.tasktracker.service.AgentModelService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,7 +23,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Запуск ИИ-агентов.
+ * Запуск ИИ-агентов и список их моделей LLM.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -30,6 +32,7 @@ import reactor.core.publisher.Mono;
 public class AgentController {
 
     private final AgentLaunchService launchService;
+    private final AgentModelService modelService;
 
     @GetMapping("/agent")
     @Operation(summary = "Агенты, установленные локально; помечен агент по умолчанию")
@@ -39,6 +42,15 @@ public class AgentController {
                         .map(profile -> AgentResponseDto.builder().id(profile.getId()).name(profile.getName())
                                 .isDefault(profile.getId().equals(tuple.getT2())).build())
                         .toList()));
+    }
+
+    @GetMapping("/agent/{id}/model")
+    @Operation(summary = "Модели LLM установленного агента; помечена модель агента по умолчанию")
+    public Flux<AgentModelResponseDto> listModels(@PathVariable String id) {
+        return modelService.getModels(id).flatMapMany(agentModels -> Flux.fromIterable(agentModels.models().stream()
+                .map(model -> AgentModelResponseDto.builder().id(model)
+                        .isDefault(model.equals(agentModels.defaultModel())).build())
+                .toList()));
     }
 
     @PostMapping("/agent/run")

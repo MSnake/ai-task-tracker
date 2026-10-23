@@ -114,16 +114,33 @@ export function useAgents() {
   return useQuery({ queryKey: ['agents'], queryFn: api.listAgents, staleTime: 60_000 });
 }
 
-/** Сохраняет выбор агента исполнения в задаче. */
+/** Модели LLM выбранного агента (отмеченная isDefault — модель агента по умолчанию). */
+export function useAgentModels(agentId: string | undefined) {
+  return useQuery({
+    queryKey: ['agents', agentId, 'models'],
+    queryFn: () => api.listAgentModels(agentId as string),
+    enabled: Boolean(agentId),
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** Выбор агента и модели LLM: пустая модель означает «модель агента по умолчанию». */
+export interface AgentChoice {
+  agent: string;
+  agentModel: string;
+}
+
+/** Сохраняет выбор агента исполнения и его модели в задаче. */
 export function useSetTaskAgent(task: Task) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (agent: string) =>
+    mutationFn: ({ agent, agentModel }: AgentChoice) =>
       api.updateTask(task.id, {
         title: task.title,
         description: task.description ?? '',
         dueDate: task.dueDate ?? null,
         agent,
+        agentModel,
       }),
     onSettled: () => {
       client.invalidateQueries({ queryKey: TASKS_KEY });

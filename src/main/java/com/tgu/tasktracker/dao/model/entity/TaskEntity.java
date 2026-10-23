@@ -65,6 +65,10 @@ public class TaskEntity extends BaseEntity {
     @Column("agent")
     private String agent;
 
+    /** Поле БД - agent_model. Модель LLM агента (provider/model); пусто - модель агента по умолчанию. */
+    @Column("agent_model")
+    private String agentModel;
+
     /** Поле БД - due_date. */
     @Column("due_date")
     private Instant dueDate;

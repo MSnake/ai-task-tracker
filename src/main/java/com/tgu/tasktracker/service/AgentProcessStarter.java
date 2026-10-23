@@ -2,12 +2,15 @@ package com.tgu.tasktracker.service;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.stereotype.Component;
 
@@ -33,6 +36,37 @@ public class AgentProcessStarter {
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()))
                 .redirectInput(ProcessBuilder.Redirect.from(new File(windows ? "NUL" : "/dev/null")))
                 .start();
+    }
+
+
+    /**
+     * Выполняет короткую команду и возвращает её вывод (stdout и stderr); по истечении {@code timeout} процесс
+     * принудительно завершается. Вывод идёт через временный файл, поэтому зависший процесс не блокирует чтение.
+     */
+    public String capture(List<String> command, Duration timeout) throws IOException {
+        Path output = Files.createTempFile("agent-capture-", ".txt");
+        try {
+            List<String> resolved = new ArrayList<>(command);
+            resolved.set(0, resolveExecutable(command.get(0), pathDirs(), isWindows()));
+            Process process = new ProcessBuilder(resolved)
+                    .redirectErrorStream(true)
+                    .redirectOutput(output.toFile())
+                    .redirectInput(ProcessBuilder.Redirect.from(new File(isWindows() ? "NUL" : "/dev/null")))
+                    .start();
+            try {
+                if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                    process.destroyForcibly();
+                    throw new IOException("Command timed out after " + timeout + ": " + command.get(0));
+                }
+            } catch (InterruptedException e) {
+                process.destroyForcibly();
+                Thread.currentThread().interrupt();
+                throw new IOException("Command interrupted: " + command.get(0), e);
+            }
+            return Files.readString(output, StandardCharsets.UTF_8);
+        } finally {
+            Files.deleteIfExists(output);
+        }
     }
 
     /**

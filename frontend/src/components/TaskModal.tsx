@@ -110,9 +110,11 @@ export function TaskModal({ taskId, onClose }: Props) {
               <TaskIcon task={task} size="lg" />
               <div>
                 <h2 className="dialog__title">{task.title}</h2>
-                <span className="chip">{STATUS_TITLES[task.status]}</span>
-                <ModeBadge manual={task.manual} />
-                <AgentPanel task={task} />
+                <div className="task-view__controls">
+                  <span className="chip">{STATUS_TITLES[task.status]}</span>
+                  <ModeBadge manual={task.manual} />
+                  <AgentPanel task={task} />
+                </div>
               </div>
             </header>
             <dl className="task-view__meta">

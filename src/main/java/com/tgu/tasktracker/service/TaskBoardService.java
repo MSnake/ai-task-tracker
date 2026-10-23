@@ -110,6 +110,9 @@ public class TaskBoardService {
     public Mono<TaskEntity> updateTask(UUID taskId, TaskEntity source) {
         return taskService.getById(taskId).flatMap(target -> {
             taskMapper.patchEntityFromEntity(source, target);
+            if (Objects.nonNull(source.getAgentModel()) && source.getAgentModel().isBlank()) {
+                target.setAgentModel(null);
+            }
             clearAgentIfManual(target);
             taskValidator.validate(target);
             return taskService.update(target);
@@ -118,11 +121,12 @@ public class TaskBoardService {
     }
 
     /**
-     * У задач с меткой Manual агента нет: при создании или переводе в Manual выбор агента сбрасывается.
+     * У задач с меткой Manual агента нет: при создании или переводе в Manual выбор агента и его модели сбрасывается.
      */
     private void clearAgentIfManual(TaskEntity task) {
         if (Boolean.TRUE.equals(task.getManual())) {
             task.setAgent(null);
+            task.setAgentModel(null);
         }
     }
 

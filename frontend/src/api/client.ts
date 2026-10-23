@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentRun, Artifact, Question, Task, TaskInput, TaskStatus } from './types';
+import type { AgentInfo, AgentModel, AgentRun, Artifact, Question, Task, TaskInput, TaskStatus } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -72,6 +72,8 @@ export const api = {
     request<void>(`${BASE}/${taskId}/artifact/${id}`, { method: 'DELETE' }),
 
   listAgents: () => request<AgentInfo[]>('/api/v1/agent'),
+  listAgentModels: (agentId: string) =>
+    request<AgentModel[]>('/api/v1/agent/' + encodeURIComponent(agentId) + '/model'),
   runAgent: () => request<AgentRun>('/api/v1/agent/run', { method: 'POST' }),
   runAgentForTask: (taskId: string) => request<AgentRun>(`${BASE}/${taskId}/agent/run`, { method: 'POST' }),
 

@@ -42,6 +42,11 @@ public class TaskRequestDto implements RequestEntity {
             example = "pi", requiredMode = Schema.RequiredMode.NOT_REQUIRED, maxLength = 32)
     private String agent;
 
+    @Schema(description = "Модель LLM агента (provider/model); пустая строка сбрасывает на модель агента по умолчанию, "
+            + "при редактировании не меняется, если не указана",
+            example = "openrouter/anthropic/claude-sonnet-5.5", requiredMode = Schema.RequiredMode.NOT_REQUIRED, maxLength = 128)
+    private String agentModel;
+
     @Schema(description = "Дедлайн (ISO-8601, UTC); отсутствие значения снимает дедлайн",
             example = "2026-11-01T00:00:00Z", format = "date-time", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Instant dueDate;

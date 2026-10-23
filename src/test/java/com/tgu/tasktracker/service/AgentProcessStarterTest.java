@@ -2,11 +2,13 @@ package com.tgu.tasktracker.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -51,5 +53,31 @@ class AgentProcessStarterTest {
         if (unix.toFile().setExecutable(true)) {
             assertTrue(AgentProcessStarter.isAvailable("codex", List.of(dir), false));
         }
+    }
+
+    @Test
+    @DisplayName("capture возвращает вывод команды")
+    void testCapture() throws IOException {
+        String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+
+        String output = new AgentProcessStarter().capture(List.of(javaBin, "-version"), Duration.ofSeconds(30));
+
+        assertTrue(output.toLowerCase().contains("version"));
+    }
+
+    @Test
+    @DisplayName("capture прерывает команду по таймауту")
+    void testCaptureTimeout() {
+        String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+
+        assertThrows(IOException.class,
+                () -> new AgentProcessStarter().capture(List.of(javaBin, "-version"), Duration.ofMillis(1)));
+    }
+
+    @Test
+    @DisplayName("capture: несуществующая команда -> IOException")
+    void testCaptureMissingCommand() {
+        assertThrows(IOException.class, () -> new AgentProcessStarter().capture(
+                List.of("definitely-not-existing-command-xyz"), Duration.ofSeconds(5)));
     }
 }
