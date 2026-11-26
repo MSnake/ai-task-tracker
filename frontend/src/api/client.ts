@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentModel, AgentRun, Artifact, Question, Task, TaskInput, TaskStatus } from './types';
+import type { AgentInfo, AgentModel, AgentRun, AgentRunFilter, Artifact, Question, Task, TaskInput, TaskStatus } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -11,7 +11,7 @@ export class ApiError extends Error {
 
 const BASE = '/api/v1/task';
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+async function send(url: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(url, init);
@@ -30,6 +30,15 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(message, response.status);
   }
+  return response;
+}
+
+async function requestText(url: string): Promise<string> {
+  return (await send(url)).text();
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await send(url, init);
   if (response.status === 204) {
     return undefined as T;
   }
@@ -76,6 +85,23 @@ export const api = {
     request<AgentModel[]>('/api/v1/agent/' + encodeURIComponent(agentId) + '/model'),
   runAgent: () => request<AgentRun>('/api/v1/agent/run', { method: 'POST' }),
   runAgentForTask: (taskId: string) => request<AgentRun>(`${BASE}/${taskId}/agent/run`, { method: 'POST' }),
+
+  listAgentRuns: (filter: AgentRunFilter = {}) => {
+    const params = new URLSearchParams();
+    if (filter.taskId) {
+      params.set('taskId', filter.taskId);
+    }
+    if (filter.status) {
+      params.set('status', filter.status);
+    }
+    if (filter.active !== undefined) {
+      params.set('active', String(filter.active));
+    }
+    const query = params.toString();
+    return request<AgentRun[]>('/api/v1/agent/run' + (query ? '?' + query : ''));
+  },
+  stopAgentRun: (id: string) => request<AgentRun>(`/api/v1/agent/run/${id}/stop`, { method: 'POST' }),
+  getAgentRunLog: (id: string) => requestText(`/api/v1/agent/run/${id}/log`),
 
   addQuestion: (taskId: string, text: string) =>
     request<Question>(`${BASE}/${taskId}/question`, json('POST', { text })),

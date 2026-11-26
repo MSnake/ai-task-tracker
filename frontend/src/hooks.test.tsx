@@ -1,0 +1,60 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { vi } from 'vitest';
+
+import { ToastProvider } from './components/Toast';
+import { useActiveAgentRunCount, useAgentRunLog, useStopAgentRun } from './hooks';
+import { makeRun } from './test/fixtures';
+
+const json = (body: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+
+function wrapper({ children }: { children: ReactNode }) {
+  return (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider>{children}</ToastProvider>
+    </QueryClientProvider>
+  );
+}
+
+describe('hooks: запуски агентов', () => {
+  it('useActiveAgentRunCount считает активные запуски запросом active=true', async () => {
+    const fetchMock = vi.fn(() => json([makeRun(), makeRun({ id: 'r2' })]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() => useActiveAgentRunCount(), { wrapper });
+
+    await waitFor(() => expect(result.current).toBe(2));
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/agent/run?active=true', undefined);
+  });
+
+  it('useStopAgentRun показывает сообщение сервера при ошибке', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => json({ message: 'Агент уже не работает' }, 409)));
+    const { result } = renderHook(() => useStopAgentRun(), { wrapper });
+
+    await act(async () => {
+      result.current.mutate('r1');
+    });
+
+    expect(await screen.findByText('Агент уже не работает')).toBeInTheDocument();
+  });
+
+  it('useAgentRunLog не делает запрос без выбранного запуска', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('', { status: 200 })));
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderHook(() => useAgentRunLog(null, false), { wrapper });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('useAgentRunLog загружает текст лога выбранного запуска', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('вывод', { status: 200 }))));
+
+    const { result } = renderHook(() => useAgentRunLog('r1', false), { wrapper });
+
+    await waitFor(() => expect(result.current.data).toBe('вывод'));
+  });
+});

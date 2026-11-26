@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from './api/client';
-import type { Task, TaskInput, TaskStatus } from './api/types';
+import type { AgentRunFilter, Task, TaskInput, TaskStatus } from './api/types';
 import { useToast } from './components/Toast';
 
 export type IconChange =
@@ -106,6 +106,48 @@ export function useRunAgent() {
     onSuccess: (run) =>
       notify(run.taskId ? 'Агент запущен для задачи' : 'Агент запущен для задач без метки Manual'),
     onError: (error) => notify(error instanceof Error ? error.message : 'Не удалось запустить агента'),
+  });
+}
+
+export const AGENT_RUNS_KEY = ['agent-runs'] as const;
+
+/** Запуски агентов по фильтру; список обновляется каждые 3 секунды. */
+export function useAgentRuns(filter: AgentRunFilter = {}) {
+  return useQuery({
+    queryKey: [...AGENT_RUNS_KEY, filter],
+    queryFn: () => api.listAgentRuns(filter),
+    refetchInterval: 3_000,
+  });
+}
+
+/** Число активных запусков (бейдж на кнопке «Запуски агентов»). */
+export function useActiveAgentRunCount(): number {
+  const { data } = useQuery({
+    queryKey: [...AGENT_RUNS_KEY, 'active-count'],
+    queryFn: () => api.listAgentRuns({ active: true }),
+    refetchInterval: 5_000,
+  });
+  return Array.isArray(data) ? data.length : 0;
+}
+
+/** Остановка запуска агента; список запусков обновляется в любом случае. */
+export function useStopAgentRun() {
+  const client = useQueryClient();
+  const notify = useToast();
+  return useMutation({
+    mutationFn: (id: string) => api.stopAgentRun(id),
+    onError: (error) => notify(error instanceof Error ? error.message : 'Не удалось остановить агента'),
+    onSettled: () => client.invalidateQueries({ queryKey: AGENT_RUNS_KEY }),
+  });
+}
+
+/** Хвост лога запуска; у активного запуска обновляется каждые 2 секунды. */
+export function useAgentRunLog(id: string | null, active: boolean) {
+  return useQuery({
+    queryKey: [...AGENT_RUNS_KEY, 'log', id],
+    queryFn: () => api.getAgentRunLog(id as string),
+    enabled: Boolean(id),
+    refetchInterval: active ? 2_000 : false,
   });
 }
 

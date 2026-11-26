@@ -72,11 +72,32 @@ export interface AgentInfo {
   isDefault: boolean;
 }
 
+export type AgentRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'STOPPED';
+
+/** Запуск агента: результат запуска и строка списка запусков. */
 export interface AgentRun {
+  id: string;
   taskId?: string | null;
-  pid: number;
+  taskTitle?: string | null;
+  agentId: string;
+  model?: string | null;
+  pid?: number | null;
+  status: AgentRunStatus;
+  active: boolean;
+  stopRequested: boolean;
+  exitCode?: number | null;
   startedAt: string;
+  finishedAt?: string | null;
+  error?: string | null;
   logFile: string;
+  instanceId: string;
+}
+
+/** Фильтры списка запусков агентов. */
+export interface AgentRunFilter {
+  taskId?: string;
+  status?: AgentRunStatus;
+  active?: boolean;
 }
 
 /** Модель LLM агента (provider/model); isDefault — модель агента по умолчанию. */

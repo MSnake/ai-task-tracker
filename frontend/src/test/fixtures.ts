@@ -1,4 +1,4 @@
-import type { Question, Task } from '../api/types';
+import type { AgentRun, Question, Task } from '../api/types';
 
 export function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -23,6 +23,27 @@ export function makeQuestion(overrides: Partial<Question> = {}): Question {
     createTime: '2026-10-21T10:00:00Z',
     answer: null,
     answerTime: null,
+    ...overrides,
+  };
+}
+
+export function makeRun(overrides: Partial<AgentRun> = {}): AgentRun {
+  return {
+    id: 'r1',
+    taskId: 't1',
+    taskTitle: 'Подготовить отчёт',
+    agentId: 'pi',
+    model: 'anthropic/claude-sonnet',
+    pid: 4242,
+    status: 'RUNNING',
+    active: true,
+    stopRequested: false,
+    exitCode: null,
+    startedAt: '2026-11-26T18:02:14Z',
+    finishedAt: null,
+    error: null,
+    logFile: 'logs/agent/agent-t1.log',
+    instanceId: 'host-a:8080',
     ...overrides,
   };
 }
