@@ -37,10 +37,9 @@ h2.cap { margin: 28px 20px 8px; font-size: 14px; color: var(--gray-text); font-w
 .list-btn svg { width: 22px; height: 22px; }
 /* Единственный цвет вне палитры: красный крест остановки */
 :root { --danger: #d92d20; }
-.stop-icon { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--danger); background: var(--white); color: var(--danger);
-  display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: background var(--transition), color var(--transition), transform var(--transition); }
-.stop-icon svg { width: 14px; height: 14px; }
-.stop-icon:hover:not(:disabled) { background: var(--danger); color: var(--white); transform: scale(1.08); }
+.stop-icon { border: 0; background: transparent; color: var(--danger); padding: 2px 6px; cursor: pointer; border-radius: 6px;
+  font: italic 700 15px/1 'Segoe UI', system-ui, Arial, sans-serif; transition: transform var(--transition), background var(--transition); }
+.stop-icon:hover:not(:disabled) { transform: scale(1.25); background: color-mix(in srgb, var(--danger) 12%, var(--white)); }
 .stop-icon:disabled { opacity: .4; cursor: not-allowed; }
 .back { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .back .arrow { font-size: 18px; line-height: 1; }
@@ -166,14 +165,14 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
             <td>pi<div class="muted">anthropic/claude-sonnet</div></td>
             <td><span class="st st--running">RUNNING</span></td>
             <td>26.11 21:02<div class="muted">12 м 08 с</div></td>
-            <td><button class="stop-icon" aria-label="Остановить агента" title="Остановить агента"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/></svg></button></td>
+            <td><button class="stop-icon" aria-label="Остановить агента" title="Остановить агента">✕</button></td>
           </tr>
           <tr>
             <td><div class="task"><span class="task__icon">?</span><div>Исправить валидацию дедлайна<div class="muted">TASK · ANALYSE</div></div></div></td>
             <td>claude<div class="muted">модель по умолчанию</div></td>
             <td><span class="st st--stopping">останавливается…</span></td>
             <td>26.11 20:55<div class="muted">19 м 31 с</div></td>
-            <td><button class="stop-icon" disabled aria-label="Остановка запрошена" title="Остановка запрошена"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/></svg></button></td>
+            <td><button class="stop-icon" disabled aria-label="Остановка запрошена" title="Остановка запрошена">✕</button></td>
           </tr>
           <tr class="sep"><td colspan="5">Завершённые</td></tr>
           <tr>
@@ -237,7 +236,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
 
 <ul class="notes">
   <li><b>Палитра:</b> белый, серый, голубой, чёрный — как в <code>frontend/src/styles.css</code>. Статусы различаются формой, а не новым цветом: RUNNING — голубой с пульсирующей точкой, SUCCESS — серый с ✓, FAILED — чёрная рамка с ✕, STOPPED — серо-голубой с ■, «останавливается…» — пунктирная голубая рамка (<code>stop_requested=true, active=true</code>).</li>
-  <li>В строке активного запуска — иконка красного крестика (круглая кнопка, <code>aria-label</code> «Остановить агента»); при <code>stop_requested</code> — disabled. Красный (<code>#d92d20</code>) — единственный цвет вне палитры, используется только для остановки. В панели лога остаётся текстовая кнопка «Остановить».</li>
+  <li>В строке активного запуска — иконка красного крестика (маленький курсивный ✕ без обводки и круга, <code>aria-label</code> «Остановить агента»); при <code>stop_requested</code> — disabled. Красный (<code>#d92d20</code>) — единственный цвет вне палитры, используется только для остановки. В панели лога остаётся текстовая кнопка «Остановить».</li>
   <li>Клик по строке открывает лог справа (как шторка Revision), повторный клик/✕ закрывает; у активного запуска лог обновляется polling-ом.</li>
   <li>На доске кнопка со значком списка открывает страницу запусков (бейдж — число активных запусков). На странице запусков вместо неё — кнопка «← Доска» слева в верхней панели, она видна всегда (в том числе при открытом логе) и возвращает на доску. Кнопок «Добавить задачу» и запуска агента на этой странице нет.</li>
 </ul>
