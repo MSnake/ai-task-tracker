@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="changelog-1.4-create_table-agent_run" author="tasktracker">
+        <comment>Таблица запусков ИИ-агентов: задача, агент, статус, лог, признак активности</comment>
+        <createTable tableName="agent_run" remarks="Запуски ИИ-агентов">
+            <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор запуска">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="task_id" type="uuid" remarks="Идентификатор задачи; пусто - запуск по всем задачам">
+                <constraints foreignKeyName="fk_agent_run_task" references="task(id)" deleteCascade="true"/>
+            </column>
+            <column name="agent_id" type="varchar(32)" remarks="Идентификатор агента (pi, opencode, claude, codex)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="model" type="varchar(128)" remarks="Модель LLM в формате provider/model, может быть пустой"/>
+            <column name="pid" type="bigint" remarks="Идентификатор процесса агента на хосте экземпляра, может быть пустым"/>
+            <column name="log_file" type="varchar(512)" remarks="Путь к файлу журнала вывода агента">
+                <constraints nullable="false"/>
+            </column>
+            <column name="instance_id" type="varchar(128)" remarks="Экземпляр backend, запустивший агента">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(16)" defaultValue="RUNNING"
+                    remarks="Статус запуска: RUNNING, SUCCESS, FAILED, STOPPED">
+                <constraints nullable="false"/>
+            </column>
+            <column name="active" type="boolean" defaultValueBoolean="true"
+                    remarks="Признак активного запуска: true при старте, false при любом завершении">
+                <constraints nullable="false"/>
+            </column>
+            <column name="stop_requested" type="boolean" defaultValueBoolean="false"
+                    remarks="Запрошена остановка: её выполнит экземпляр-владелец процесса">
+                <constraints nullable="false"/>
+            </column>
+            <column name="exit_code" type="integer" remarks="Код завершения процесса, может быть пустым"/>
+            <column name="started_at" type="bigint" remarks="Время запуска (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="finished_at" type="bigint" remarks="Время завершения (epoch ms), может быть пустым"/>
+            <column name="error" type="text" remarks="Причина неуспеха или остановки, может быть пустой"/>
+            <column name="create_time" type="bigint" defaultValueComputed="${now}" remarks="Время создания (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="create_user" type="varchar(64)" defaultValue="system" remarks="Кто создал запись">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_time" type="bigint" defaultValueComputed="${now}" remarks="Время изменения (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_user" type="varchar(64)" defaultValue="system" remarks="Кто изменил запись">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="agent_run" indexName="idx_agent_run_task_id">
+            <column name="task_id"/>
+        </createIndex>
+        <sql>create unique index uq_agent_run_active_task on agent_run (task_id) where active and task_id is not null</sql>
+        <sql>create unique index uq_agent_run_active_all on agent_run ((true)) where active and task_id is null</sql>
+        <rollback>
+            <dropTable tableName="agent_run"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

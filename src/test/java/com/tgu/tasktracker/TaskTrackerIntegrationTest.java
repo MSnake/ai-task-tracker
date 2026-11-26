@@ -10,11 +10,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.dao.repository.AgentRunR2dbcRepository;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.mcp.TaskMcpTools;
 import com.tgu.tasktracker.model.response.TaskQuestionResponseDto;
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -58,6 +62,47 @@ class TaskTrackerIntegrationTest {
 
     @Autowired
     private TaskMcpTools mcpTools;
+
+    @Autowired
+    private AgentRunR2dbcRepository runRepository;
+
+    private AgentRunEntity newRun(UUID taskId) {
+        return AgentRunEntity.builder().taskId(taskId).agentId("pi").logFile("logs/agent/a.log").instanceId("test:1")
+                .status(AgentRunStatus.RUNNING).active(true).stopRequested(false).startedAt(Instant.now()).build();
+    }
+
+    @Test
+    @DisplayName("agent_run: уникальность активных запусков, условное завершение, фильтры, каскадное удаление")
+    void testAgentRunSchema() {
+        TaskEntity task = boardService.createTask(TaskEntity.builder().title("Запуски").build()).block();
+        assertNotNull(task);
+        AgentRunEntity first = runRepository.save(newRun(task.getId())).block();
+        assertNotNull(first);
+
+        StepVerifier.create(runRepository.save(newRun(task.getId())))
+                .expectError(DataIntegrityViolationException.class).verify();
+
+        AgentRunEntity all = runRepository.save(newRun(null)).block();
+        assertNotNull(all);
+        StepVerifier.create(runRepository.save(newRun(null)))
+                .expectError(DataIntegrityViolationException.class).verify();
+
+        assertEquals(1, runRepository.finishIfActive(first.getId(), "SUCCESS", 0, System.currentTimeMillis(), null).block());
+        assertEquals(0, runRepository.finishIfActive(first.getId(), "FAILED", 1, System.currentTimeMillis(), null).block());
+        assertEquals(1, runRepository.requestStop(all.getId()).block());
+
+        List<AgentRunEntity> active = runRepository.search(null, null, true).collectList().block();
+        assertTrue(active.stream().allMatch(AgentRunEntity::getActive));
+        assertTrue(active.stream().anyMatch(r -> r.getId().equals(all.getId()) && r.getStopRequested()));
+        List<AgentRunEntity> finished = runRepository.search(task.getId(), "SUCCESS", null).collectList().block();
+        assertEquals(1, finished.size());
+        assertEquals(AgentRunStatus.SUCCESS, finished.get(0).getStatus());
+        assertEquals(0, finished.get(0).getExitCode());
+
+        assertEquals(1, runRepository.finishIfActive(all.getId(), "STOPPED", null, System.currentTimeMillis(), "стоп").block());
+        boardService.deleteTask(task.getId()).block();
+        assertEquals(0L, runRepository.search(task.getId(), null, null).count().block());
+    }
 
     @Test
     @DisplayName("ask_question (авто-REVISION) -> wait_for_answer -> record_answer через MCP-инструменты")

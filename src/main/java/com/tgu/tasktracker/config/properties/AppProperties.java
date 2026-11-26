@@ -22,6 +22,12 @@ public class AppProperties {
     private Artifact artifact = new Artifact();
     private Agent agent = new Agent();
 
+    /**
+     * Идентификатор экземпляра backend: фиксируется в запусках агентов, чтобы остановку процесса выполнял его владелец.
+     * Должен быть стабильным между перезапусками и различным у экземпляров.
+     */
+    private String instanceId = "local";
+
     @Getter
     @Setter
     public static class Cors {
@@ -88,6 +94,14 @@ public class AppProperties {
 
         /** Каталог журналов вывода агентов. */
         private String logDir = "logs/agent";
+        /** Период проверки запусков наблюдателем (остановка по запросу, простой). */
+        private Duration watchdogInterval = Duration.ofSeconds(10);
+        /** Время без изменений лога, после которого активный запуск считается зависшим и останавливается. */
+        private Duration idleTimeout = Duration.ofMinutes(30);
+        /** Время ожидания корректного завершения процесса агента до принудительного. */
+        private Duration stopTimeout = Duration.ofSeconds(5);
+        /** Размер хвоста лога по умолчанию, КБ. */
+        private int logTailKb = 200;
 
         /** Задание агенту для одной задачи; {taskId} — идентификатор задачи. */
         private String taskPrompt = "Работай над задачей {taskId} в трекере задач через MCP-сервер task-tracker. "

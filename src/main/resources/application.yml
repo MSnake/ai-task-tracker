@@ -26,6 +26,8 @@ spring:
           mcp-endpoint: /mcp
 
 app:
+  # стабилен между рестартами и различается у экземпляров: остановку процесса выполняет его владелец
+  instance-id: ${HOSTNAME:${COMPUTERNAME:local}}:${server.port:8080}
   cors:
     allowed-origins:
       - http://localhost:5173
@@ -76,4 +78,9 @@ app:
         command: [codex, exec, "{prompt}"]
         model-args: [-m, "{model}"]
     working-dir: .
+    # при нескольких экземплярах backend каталог журналов должен быть общим (общий том)
     log-dir: logs/agent
+    watchdog-interval: 10s
+    idle-timeout: 30m
+    stop-timeout: 5s
+    log-tail-kb: 200
