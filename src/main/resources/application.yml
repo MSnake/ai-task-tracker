@@ -80,7 +80,7 @@ app:
     working-dir: .
     # при нескольких экземплярах backend каталог журналов должен быть общим (общий том)
     log-dir: logs/agent
-    watchdog-interval: 10s
-    idle-timeout: 30m
-    stop-timeout: 5s
+    watchdog-interval: PT10S
+    idle-timeout: PT30M
+    stop-timeout: PT5S
     log-tail-kb: 200
