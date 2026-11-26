@@ -35,6 +35,9 @@ h2.cap { margin: 28px 20px 8px; font-size: 14px; color: var(--gray-text); font-w
   align-items: center; justify-content: center; position: relative; cursor: pointer; margin-left: auto; }
 .list-btn.is-on { background: var(--blue); }
 .list-btn svg { width: 22px; height: 22px; }
+.back { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.back .arrow { font-size: 18px; line-height: 1; }
+.back:hover { background: var(--blue-soft); }
 .list-btn .dot { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
   background: var(--black); color: var(--white); font-size: 12px; display: flex; align-items: center; justify-content: center; }
 
@@ -130,12 +133,10 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
 </div>
 
 <!-- ============ 2. Страница запусков + лог ============ -->
-<h2 class="cap">2. Страница «Запуски агентов»: таблица, активные сверху; справа выезжает панель лога выбранного запуска</h2>
+<h2 class="cap">2. Страница «Запуски агентов»: в верхней панели только кнопка «← Доска» (она всегда на месте); кнопок «Добавить задачу» и запуска агента здесь нет. Таблица, активные сверху; справа выезжает панель лога</h2>
 <div class="screen">
   <div class="header">
-    <button class="btn btn--primary">Добавить задачу</button>
-    <button class="run-btn"><svg><use href="#robot"/></svg></button>
-    <button class="list-btn is-on" aria-label="Вернуться к доске" title="Доска"><svg><use href="#list"/></svg><span class="dot">2</span></button>
+    <button class="btn btn--ghost back" aria-label="Вернуться к доске"><span class="arrow">←</span> Доска</button>
   </div>
   <div class="panel">
     <div class="panel__bar">
@@ -227,7 +228,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
   <li><b>Палитра:</b> белый, серый, голубой, чёрный — как в <code>frontend/src/styles.css</code>. Статусы различаются формой, а не новым цветом: RUNNING — голубой с пульсирующей точкой, SUCCESS — серый с ✓, FAILED — чёрная рамка с ✕, STOPPED — серо-голубой с ■, «останавливается…» — пунктирная голубая рамка (<code>stop_requested=true, active=true</code>).</li>
   <li>Кнопка «Остановить» только у активных; при <code>stop_requested</code> — disabled.</li>
   <li>Клик по строке открывает лог справа (как шторка Revision), повторный клик/✕ закрывает; у активного запуска лог обновляется polling-ом.</li>
-  <li>Кнопка со значком списка — переключатель «Доска ↔ Запуски», бейдж — число активных запусков.</li>
+  <li>На доске кнопка со значком списка открывает страницу запусков (бейдж — число активных запусков). На странице запусков вместо неё — кнопка «← Доска» слева в верхней панели, она видна всегда (в том числе при открытом логе) и возвращает на доску. Кнопок «Добавить задачу» и запуска агента на этой странице нет.</li>
 </ul>
 </body>
 </html>
