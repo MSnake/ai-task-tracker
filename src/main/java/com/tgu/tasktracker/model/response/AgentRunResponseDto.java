@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -13,26 +14,61 @@ import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 /**
- * Результат запуска агента.
+ * Запуск агента: результат запуска и строка списка запусков.
  */
 @Getter
 @Setter
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "Результат запуска агента")
+@Schema(description = "Запуск агента")
 public class AgentRunResponseDto implements ResponseEntity {
+
+    @Schema(description = "Идентификатор запуска", accessMode = Schema.AccessMode.READ_ONLY)
+    private UUID id;
 
     @Schema(description = "Задача, для которой запущен агент; пусто — запуск по всем задачам без метки Manual")
     private UUID taskId;
 
-    @Schema(description = "Идентификатор процесса агента", example = "12345")
+    @Schema(description = "Название задачи; заполняется в списке запусков", accessMode = Schema.AccessMode.READ_ONLY)
+    private String taskTitle;
+
+    @Schema(description = "Идентификатор агента", example = "pi")
+    private String agentId;
+
+    @Schema(description = "Модель LLM в формате provider/model; пусто — модель агента по умолчанию",
+            example = "anthropic/claude-sonnet")
+    private String model;
+
+    @Schema(description = "Идентификатор процесса агента на хосте экземпляра-владельца", example = "12345")
     private Long pid;
+
+    @Schema(description = "Статус запуска", example = "RUNNING")
+    private AgentRunStatus status;
+
+    @Schema(description = "Признак активного запуска: true при старте, false при любом завершении", example = "true")
+    private Boolean active;
+
+    @Schema(description = "Запрошена остановка; её выполнит экземпляр-владелец процесса", example = "false")
+    private Boolean stopRequested;
+
+    @Schema(description = "Код завершения процесса; пусто, пока агент работает или остановлен", example = "0")
+    private Integer exitCode;
 
     @Schema(description = "Время запуска", accessMode = Schema.AccessMode.READ_ONLY)
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant startedAt;
 
+    @Schema(description = "Время завершения; пусто, пока запуск активен", accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    private Instant finishedAt;
+
+    @Schema(description = "Причина неуспеха или остановки", example = "Нет активности в логе дольше PT30M")
+    private String error;
+
     @Schema(description = "Файл журнала вывода агента", example = "logs/agent/agent-all-20261022-120000.log")
     private String logFile;
+
+    @Schema(description = "Экземпляр backend, запустивший агента", example = "host-a:8080")
+    private String instanceId;
 }

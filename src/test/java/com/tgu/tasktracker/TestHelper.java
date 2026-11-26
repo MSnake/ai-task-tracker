@@ -3,8 +3,10 @@ package com.tgu.tasktracker;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 
@@ -15,6 +17,8 @@ public final class TestHelper {
 
     public static final UUID TASK_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     public static final UUID QUESTION_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    public static final UUID RUN_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    public static final String INSTANCE_ID = "host-a:8080";
     public static final Instant NOW = Instant.parse("2026-10-21T10:00:00Z");
 
     private TestHelper() {
@@ -43,5 +47,27 @@ public final class TestHelper {
         question.setId(QUESTION_ID);
         question.setCreateTime(NOW);
         return question;
+    }
+
+    /**
+     * Запуск агента для {@link #TASK_ID}: активный ({@code RUNNING}) или завершённый в указанном статусе.
+     */
+    public static AgentRunEntity createTestRun(AgentRunStatus status, boolean active) {
+        AgentRunEntity run = AgentRunEntity.builder()
+                .taskId(TASK_ID)
+                .agentId("pi")
+                .model("anthropic/claude-sonnet")
+                .pid(4242L)
+                .logFile("logs/agent/agent-" + TASK_ID + "-20261121-100000.log")
+                .instanceId(INSTANCE_ID)
+                .status(status)
+                .active(active)
+                .stopRequested(false)
+                .startedAt(NOW)
+                .build();
+        run.setId(RUN_ID);
+        run.setCreateTime(NOW);
+        run.setLastModifyTime(NOW);
+        return run;
     }
 }
