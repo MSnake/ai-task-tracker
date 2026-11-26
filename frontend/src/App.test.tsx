@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { App } from './App';
+import { makeRun } from './test/fixtures';
 import { ToastProvider } from './components/Toast';
 
 function renderApp(fetchMock: ReturnType<typeof vi.fn>) {
@@ -57,5 +58,43 @@ describe('App', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: RUN_ALL }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Агент уже запущен и ещё работает');
+  });
+
+  describe('страница «Запуски агентов»', () => {
+    const runsFetch = () =>
+      vi.fn((url: string) =>
+        url.startsWith('/api/v1/agent/run') ? json([makeRun(), makeRun({ id: 'r2' })]) : json([]),
+      );
+
+    it('кнопка «Запуски агентов» показывает число активных запусков', async () => {
+      renderApp(runsFetch());
+
+      const button = await screen.findByRole('button', { name: 'Запуски агентов' });
+      await waitFor(() => expect(button).toHaveTextContent('2'));
+    });
+
+    it('на странице запусков нет кнопок «Добавить задачу» и запуска агента, есть «Вернуться к доске»', async () => {
+      renderApp(runsFetch());
+
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Запуски агентов' }));
+
+      expect(await screen.findByRole('heading', { name: 'Запуски агентов' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Добавить задачу' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RUN_ALL })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Вернуться к доске' })).toBeInTheDocument();
+    });
+
+    it('«← Доска» возвращает доску, в том числе при открытом логе', async () => {
+      renderApp(runsFetch());
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Запуски агентов' }));
+      const rows = await screen.findAllByText('Подготовить отчёт');
+      await user.click(rows[0]);
+      await user.click(screen.getByRole('button', { name: 'Вернуться к доске' }));
+
+      expect(await screen.findByRole('button', { name: 'Добавить задачу' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Запуски агентов' })).not.toBeInTheDocument();
+    });
   });
 });

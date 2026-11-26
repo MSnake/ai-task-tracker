@@ -1,0 +1,145 @@
+import { useState } from 'react';
+
+import type { AgentRun, AgentRunFilter } from '../api/types';
+import { useAgentRuns, useStopAgentRun } from '../hooks';
+import { formatDateTime, formatDuration } from '../utils/format';
+import { AgentRunLog } from './AgentRunLog';
+import { AgentRunStatusBadge } from './AgentRunStatusBadge';
+import { ConfirmDialog } from './ConfirmDialog';
+import { StopCross } from './StopCross';
+
+interface Props {
+  onBack: () => void;
+}
+
+const FILTERS: { label: string; filter: AgentRunFilter }[] = [
+  { label: 'Все', filter: {} },
+  { label: 'Активные', filter: { active: true } },
+  { label: 'Успешные', filter: { status: 'SUCCESS' } },
+  { label: 'Ошибки', filter: { status: 'FAILED' } },
+  { label: 'Остановленные', filter: { status: 'STOPPED' } },
+];
+
+const COLUMNS = 5;
+
+/** Страница «Запуски агентов»: таблица запусков, остановка и лог выбранного запуска. */
+export function AgentRunsPage({ onBack }: Props) {
+  const [filterIndex, setFilterIndex] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [stopId, setStopId] = useState<string | null>(null);
+  const { data, isLoading, isError } = useAgentRuns(FILTERS[filterIndex].filter);
+  const stop = useStopAgentRun();
+
+  const runs = Array.isArray(data) ? data : [];
+  const active = runs.filter((run) => run.active);
+  const finished = runs.filter((run) => !run.active);
+  const selected = runs.find((run) => run.id === selectedId) ?? null;
+
+  const renderRow = (run: AgentRun) => (
+    <tr
+      key={run.id}
+      className={run.id === selectedId ? 'is-selected' : undefined}
+      tabIndex={0}
+      onClick={() => setSelectedId(run.id === selectedId ? null : run.id)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          setSelectedId(run.id === selectedId ? null : run.id);
+        }
+      }}
+    >
+      <td>{run.taskTitle ?? (run.taskId ? run.taskId : 'Все задачи без метки Manual')}</td>
+      <td>
+        {run.agentId}
+        <div className="muted">{run.model ?? 'модель по умолчанию'}</div>
+      </td>
+      <td>
+        <AgentRunStatusBadge run={run} />
+        {!run.active && run.exitCode !== null && run.exitCode !== undefined && (
+          <div className="muted">код {run.exitCode}</div>
+        )}
+      </td>
+      <td>
+        {formatDateTime(run.startedAt)}
+        <div className="muted">{formatDuration(run.startedAt, run.finishedAt)}</div>
+      </td>
+      <td className="runs-table__action">
+        {run.active && <StopCross disabled={run.stopRequested} onClick={() => setStopId(run.id)} />}
+      </td>
+    </tr>
+  );
+
+  return (
+    <div className="runs-page">
+      <header className="app__header">
+        <button type="button" className="btn btn--ghost runs-back" aria-label="Вернуться к доске" onClick={onBack}>
+          <span aria-hidden="true">←</span> Доска
+        </button>
+      </header>
+      <section className="runs">
+        <div className="runs__bar">
+          <h1>Запуски агентов</h1>
+          <div className="runs__filters">
+            {FILTERS.map((item, index) => (
+              <button
+                key={item.label}
+                type="button"
+                className={index === filterIndex ? 'runs-pill is-on' : 'runs-pill'}
+                aria-pressed={index === filterIndex}
+                onClick={() => setFilterIndex(index)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="runs__body">
+          <div className="runs__table">
+            {isError && <div className="banner" role="alert">Не удалось загрузить запуски</div>}
+            {isLoading && <p className="runs__empty">Загрузка…</p>}
+            {!isLoading && runs.length === 0 && !isError && <p className="runs__empty">Запусков пока нет</p>}
+            {runs.length > 0 && (
+              <table className="runs-table">
+                <thead>
+                  <tr>
+                    <th>Задача</th>
+                    <th>Агент / модель</th>
+                    <th>Статус</th>
+                    <th>Запущен / длительность</th>
+                    <th aria-label="Действия" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {active.length > 0 && (
+                    <tr className="runs-sep">
+                      <td colSpan={COLUMNS}>Активные</td>
+                    </tr>
+                  )}
+                  {active.map(renderRow)}
+                  {finished.length > 0 && (
+                    <tr className="runs-sep">
+                      <td colSpan={COLUMNS}>Завершённые</td>
+                    </tr>
+                  )}
+                  {finished.map(renderRow)}
+                </tbody>
+              </table>
+            )}
+          </div>
+          {selected && <AgentRunLog key={selected.id} run={selected} onClose={() => setSelectedId(null)} />}
+        </div>
+      </section>
+      {stopId && (
+        <ConfirmDialog
+          title="Остановить агента?"
+          confirmLabel="Остановить"
+          busy={stop.isPending}
+          onCancel={() => setStopId(null)}
+          onConfirm={() => {
+            stop.mutate(stopId);
+            setStopId(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -2,11 +2,12 @@ interface Props {
   title: string;
   onConfirm: () => void;
   onCancel: () => void;
+  confirmLabel?: string;
   busy?: boolean;
 }
 
 /** Диалог подтверждения опасного действия. */
-export function ConfirmDialog({ title, onConfirm, onCancel, busy = false }: Props) {
+export function ConfirmDialog({ title, onConfirm, onCancel, busy = false, confirmLabel = 'Удалить' }: Props) {
   return (
     <div className="overlay overlay--top" role="presentation">
       <div className="dialog dialog--small" role="alertdialog" aria-modal="true" aria-label={title}>
@@ -16,7 +17,7 @@ export function ConfirmDialog({ title, onConfirm, onCancel, busy = false }: Prop
             Отмена
           </button>
           <button type="button" className="btn btn--dark" onClick={onConfirm} disabled={busy}>
-            Удалить
+            {confirmLabel}
           </button>
         </div>
       </div>

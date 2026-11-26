@@ -36,3 +36,18 @@ export function isOverdue(dueDate?: string | null, now: Date = new Date()): bool
   const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   return dueDate.slice(0, 10) < today;
 }
+
+/** Длительность запуска: «42 с», «12 м 08 с», «1 ч 05 м»; без конца — до момента {@code now}. */
+export function formatDuration(startIso: string, endIso?: string | null, now: Date = new Date()): string {
+  const end = endIso ? new Date(endIso) : now;
+  const seconds = Math.max(0, Math.floor((end.getTime() - new Date(startIso).getTime()) / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) {
+    return `${hours} ч ${pad(minutes)} м`;
+  }
+  if (minutes > 0) {
+    return `${minutes} м ${pad(seconds % 60)} с`;
+  }
+  return `${seconds} с`;
+}

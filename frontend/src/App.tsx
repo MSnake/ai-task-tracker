@@ -1,17 +1,31 @@
 import { useState } from 'react';
 
 import { AgentRunButton } from './components/AgentRunButton';
+import { AgentRunsButton } from './components/AgentRunsButton';
+import { AgentRunsPage } from './components/AgentRunsPage';
 import { Board } from './components/Board';
 import { CreateTaskModal } from './components/CreateTaskModal';
 import { TaskModal } from './components/TaskModal';
-import { useRunAgent, useTasks } from './hooks';
+import { useActiveAgentRunCount, useRunAgent, useTasks } from './hooks';
 
-/** Главная страница: панель действий над доской и сама доска. */
+type View = 'board' | 'runs';
+
+/** Главная страница: доска с панелью действий либо страница «Запуски агентов». */
 export function App() {
   const { data, isLoading, isError, refetch } = useTasks();
   const runAgent = useRunAgent();
+  const activeRuns = useActiveAgentRunCount();
+  const [view, setView] = useState<View>('board');
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+
+  if (view === 'runs') {
+    return (
+      <div className="app">
+        <AgentRunsPage onBack={() => setView('board')} />
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -24,6 +38,7 @@ export function App() {
           busy={runAgent.isPending}
           onRun={() => runAgent.mutate(undefined)}
         />
+        <AgentRunsButton activeCount={activeRuns} onClick={() => setView('runs')} />
       </header>
       {isError && (
         <div className="banner" role="alert">
