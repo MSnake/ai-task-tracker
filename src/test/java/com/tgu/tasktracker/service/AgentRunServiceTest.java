@@ -1,0 +1,153 @@
+package com.tgu.tasktracker.service;
+
+import static com.tgu.tasktracker.TestHelper.INSTANCE_ID;
+import static com.tgu.tasktracker.TestHelper.RUN_ID;
+import static com.tgu.tasktracker.TestHelper.TASK_ID;
+import static com.tgu.tasktracker.TestHelper.createTestRun;
+import static com.tgu.tasktracker.TestHelper.createTestTask;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+
+import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.exception.ImpossibleOperationException;
+import com.tgu.tasktracker.exception.NotFoundException;
+import com.tgu.tasktracker.service.entity.AgentRunEntityService;
+import com.tgu.tasktracker.service.entity.TaskEntityService;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+@DisplayName("Класс AgentRunService")
+class AgentRunServiceTest {
+
+    private final AgentRunEntityService runService = mock(AgentRunEntityService.class);
+    private final AgentProcessRegistry registry = mock(AgentProcessRegistry.class);
+    private final TaskEntityService taskService = mock(TaskEntityService.class);
+    private final AppProperties properties = new AppProperties();
+    private AgentRunService service;
+
+    @BeforeEach
+    void setUp() {
+        properties.setInstanceId(INSTANCE_ID);
+        service = new AgentRunService(runService, registry, taskService, properties);
+        when(taskService.findAllLight(null)).thenReturn(Flux.just(createTestTask(TaskStatus.IN_PROGRESS)));
+    }
+
+    private AgentRunEntity active() {
+        return createTestRun(AgentRunStatus.RUNNING, true);
+    }
+
+    private AgentRunEntity stopped() {
+        return createTestRun(AgentRunStatus.STOPPED, false);
+    }
+
+    @Test
+    @DisplayName("Список подставляет название задачи; у запуска по всем задачам названия нет")
+    void testListFillsTaskTitle() {
+        AgentRunEntity all = createTestRun(AgentRunStatus.RUNNING, true);
+        all.setTaskId(null);
+        when(runService.search(null, null, true)).thenReturn(Flux.just(active(), all));
+
+        StepVerifier.create(service.list(null, null, true))
+                .expectNextMatches(view -> view.run().getTaskId().equals(TASK_ID)
+                        && "Подготовить отчёт".equals(view.taskTitle()))
+                .expectNextMatches(view -> view.run().getTaskId() == null && view.taskTitle() == null)
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Остановка локального процесса: сначала запись STOPPED в БД, затем завершение процесса")
+    void testStopLocal() {
+        when(runService.getById(RUN_ID)).thenReturn(Mono.just(active()), Mono.just(stopped()));
+        when(registry.find(RUN_ID)).thenReturn(Optional.of(mock(Process.class)));
+        when(runService.finishIfActive(RUN_ID, AgentRunStatus.STOPPED, null, null)).thenReturn(Mono.just(true));
+        when(registry.destroy(RUN_ID)).thenReturn(true);
+
+        StepVerifier.create(service.stop(RUN_ID))
+                .expectNextMatches(view -> view.run().getStatus() == AgentRunStatus.STOPPED)
+                .verifyComplete();
+
+        InOrder order = inOrder(runService, registry);
+        order.verify(runService).finishIfActive(RUN_ID, AgentRunStatus.STOPPED, null, null);
+        order.verify(registry).destroy(RUN_ID);
+        verify(runService, never()).requestStop(any());
+    }
+
+    @Test
+    @DisplayName("Процесса нет, но запуск этого экземпляра (после перезапуска): помечается STOPPED без завершения процесса")
+    void testStopOrphanOwnInstance() {
+        when(runService.getById(RUN_ID)).thenReturn(Mono.just(active()), Mono.just(stopped()));
+        when(registry.find(RUN_ID)).thenReturn(Optional.empty());
+        when(runService.finishIfActive(RUN_ID, AgentRunStatus.STOPPED, null,
+                "Процесс агента недоступен после перезапуска сервера")).thenReturn(Mono.just(true));
+
+        StepVerifier.create(service.stop(RUN_ID)).expectNextCount(1).verifyComplete();
+
+        verify(registry, never()).destroy(any());
+        verify(runService, never()).requestStop(any());
+    }
+
+    @Test
+    @DisplayName("Запуск другого экземпляра: ставится stop_requested, статус не меняется")
+    void testStopForeignInstance() {
+        AgentRunEntity foreign = active();
+        foreign.setInstanceId("host-b:8080");
+        when(runService.getById(RUN_ID)).thenReturn(Mono.just(foreign), Mono.just(foreign));
+        when(registry.find(RUN_ID)).thenReturn(Optional.empty());
+        when(runService.requestStop(RUN_ID)).thenReturn(Mono.just(true));
+
+        StepVerifier.create(service.stop(RUN_ID))
+                .expectNextMatches(view -> view.run().getStatus() == AgentRunStatus.RUNNING)
+                .verifyComplete();
+
+        verify(runService).requestStop(RUN_ID);
+        verify(runService, never()).finishIfActive(any(), any(), any(), any());
+        verify(registry, never()).destroy(any());
+    }
+
+    @Test
+    @DisplayName("Остановка неактивного запуска -> ImpossibleOperationException")
+    void testStopInactive() {
+        when(runService.getById(RUN_ID)).thenReturn(Mono.just(stopped()));
+
+        StepVerifier.create(service.stop(RUN_ID)).expectError(ImpossibleOperationException.class).verify();
+
+        verify(runService, never()).requestStop(any());
+        verify(registry, never()).destroy(any());
+    }
+
+    @Test
+    @DisplayName("Остановка неизвестного запуска -> NotFoundException")
+    void testStopUnknown() {
+        when(runService.getById(RUN_ID)).thenReturn(Mono.error(new NotFoundException("no run", "Запуск агента не найден")));
+
+        StepVerifier.create(service.stop(RUN_ID)).expectError(NotFoundException.class).verify();
+    }
+
+    @Test
+    @DisplayName("get возвращает запуск с названием задачи")
+    void testGet() {
+        when(runService.getById(RUN_ID)).thenReturn(Mono.just(active()));
+
+        StepVerifier.create(service.get(RUN_ID))
+                .expectNextMatches(view -> "Подготовить отчёт".equals(view.taskTitle()))
+                .verifyComplete();
+    }
+}
