@@ -87,8 +87,10 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
 .active-flag b { color: var(--black); }
 
 /* Панель лога */
-.log { position: absolute; top: 0; right: 0; bottom: 0; width: 46%; background: var(--white); box-shadow: var(--shadow-lg);
-  border-radius: var(--radius-lg) 0 0 var(--radius-lg); display: flex; flex-direction: column; }
+.panel__body { flex: 1; min-height: 0; display: flex; }
+.panel__table { flex: 1; min-width: 0; overflow: auto; }
+.log { width: 46%; flex: none; background: var(--white); border-left: 1px solid var(--gray-line);
+  display: flex; flex-direction: column; min-height: 0; }
 .log__head { padding: 16px 18px; border-bottom: 1px solid var(--gray-line); display: flex; flex-direction: column; gap: 6px; }
 .log__title { display: flex; align-items: center; gap: 10px; }
 .log__title h3 { margin: 0; font-size: 16px; flex: 1; }
@@ -140,7 +142,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
 </div>
 
 <!-- ============ 2. Страница запусков + лог ============ -->
-<h2 class="cap">2. Страница «Запуски агентов»: в верхней панели только кнопка «← Доска» (она всегда на месте); кнопок «Добавить задачу» и запуска агента здесь нет. Таблица, активные сверху; справа выезжает панель лога</h2>
+<h2 class="cap">2. Страница «Запуски агентов»: в верхней панели только кнопка «← Доска» (она всегда на месте); кнопок «Добавить задачу» и запуска агента здесь нет. Таблица, активные сверху; справа открывается панель лога, сжимающая таблицу</h2>
 <div class="screen">
   <div class="header">
     <button class="btn btn--ghost back" aria-label="Вернуться к доске"><span class="arrow">←</span> Доска</button>
@@ -153,43 +155,44 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
         <span class="pill is-on">Все</span><span class="pill">Активные</span><span class="pill">Успешные</span><span class="pill">Ошибки</span><span class="pill">Остановленные</span>
       </div>
     </div>
-    <div style="overflow:auto;flex:1">
+    <div class="panel__body">
+    <div class="panel__table">
       <table>
-        <thead><tr><th>Задача</th><th>Агент / модель</th><th>Статус</th><th>Запущен</th><th>Длит.</th><th>Код</th><th></th></tr></thead>
+        <thead><tr><th>Задача</th><th>Агент / модель</th><th>Статус</th><th>Запущен / длительность</th><th style="width:56px"></th></tr></thead>
         <tbody>
-          <tr class="sep"><td colspan="7">Активные</td></tr>
+          <tr class="sep"><td colspan="5">Активные</td></tr>
           <tr class="is-selected">
             <td><div class="task"><span class="task__icon">?</span><div>Добавить экспорт в CSV<div class="muted">TASK · IN_PROGRESS</div></div></div></td>
             <td>pi<div class="muted">anthropic/claude-sonnet</div></td>
             <td><span class="st st--running">RUNNING</span></td>
-            <td>26.11 21:02</td><td>12 м 08 с</td><td class="muted">—</td>
+            <td>26.11 21:02<div class="muted">12 м 08 с</div></td>
             <td><button class="stop-icon" aria-label="Остановить агента" title="Остановить агента"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/></svg></button></td>
           </tr>
           <tr>
             <td><div class="task"><span class="task__icon">?</span><div>Исправить валидацию дедлайна<div class="muted">TASK · ANALYSE</div></div></div></td>
             <td>claude<div class="muted">модель по умолчанию</div></td>
             <td><span class="st st--stopping">останавливается…</span></td>
-            <td>26.11 20:55</td><td>19 м 31 с</td><td class="muted">—</td>
+            <td>26.11 20:55<div class="muted">19 м 31 с</div></td>
             <td><button class="stop-icon" disabled aria-label="Остановка запрошена" title="Остановка запрошена"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/></svg></button></td>
           </tr>
-          <tr class="sep"><td colspan="7">Завершённые</td></tr>
+          <tr class="sep"><td colspan="5">Завершённые</td></tr>
           <tr>
             <td><div class="task"><span class="task__icon">?</span><div>Все задачи без метки Manual<div class="muted">запуск по всем задачам</div></div></div></td>
             <td>pi<div class="muted">по умолчанию</div></td>
-            <td><span class="st st--success">SUCCESS</span></td>
-            <td>26.11 19:40</td><td>8 м 12 с</td><td class="mono">0</td><td></td>
+            <td><span class="st st--success">SUCCESS</span><div class="muted" style="margin-top:2px">код 0</div></td>
+            <td>26.11 19:40<div class="muted">8 м 12 с</div></td><td></td>
           </tr>
           <tr>
             <td><div class="task"><span class="task__icon">?</span><div>Обновить README<div class="muted">TASK · CHECKING</div></div></div></td>
             <td>codex<div class="muted">gpt-5</div></td>
-            <td><span class="st st--failed">FAILED</span></td>
-            <td>26.11 18:12</td><td>1 м 40 с</td><td class="mono">1</td><td></td>
+            <td><span class="st st--failed">FAILED</span><div class="muted" style="margin-top:2px">код 1</div></td>
+            <td>26.11 18:12<div class="muted">1 м 40 с</div></td><td></td>
           </tr>
           <tr>
             <td><div class="task"><span class="task__icon">?</span><div>Миграция agent_run<div class="muted">TASK · IN_PROGRESS</div></div></div></td>
             <td>opencode<div class="muted">—</div></td>
             <td><span class="st st--stopped">STOPPED</span><div class="muted" style="margin-top:2px">нет активности в логе 30 мин</div></td>
-            <td>26.11 16:30</td><td>34 м 02 с</td><td class="muted">—</td><td></td>
+            <td>26.11 16:30<div class="muted">34 м 02 с</div></td><td></td>
           </tr>
         </tbody>
       </table>
@@ -216,6 +219,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
 ▌</div>
       <div class="log__foot"><span class="live">обновляется</span><span>показан хвост (≤ 200 КБ)</span><label style="margin-left:auto"><input type="checkbox" checked> следить за концом</label></div>
     </aside>
+    </div>
   </div>
 </div>
 
