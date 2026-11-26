@@ -1,10 +1,15 @@
 package com.tgu.tasktracker.service;
 
+import static com.tgu.tasktracker.TestHelper.INSTANCE_ID;
+import static com.tgu.tasktracker.TestHelper.RUN_ID;
 import static com.tgu.tasktracker.TestHelper.TASK_ID;
 import static com.tgu.tasktracker.TestHelper.createTestTask;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,12 +19,16 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
+import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,7 +44,10 @@ class AgentLaunchServiceTest {
     private final AppProperties properties = new AppProperties();
     private final TaskBoardService boardService = mock(TaskBoardService.class);
     private final AgentProcessStarter starter = mock(AgentProcessStarter.class);
+    private final AgentRunEntityService runService = mock(AgentRunEntityService.class);
+    private final AgentProcessRegistry registry = mock(AgentProcessRegistry.class);
     private final Process process = mock(Process.class);
+    private final CompletableFuture<Process> exit = new CompletableFuture<>();
     private AgentLaunchService service;
 
     @BeforeEach
@@ -45,7 +57,16 @@ class AgentLaunchServiceTest {
         AppProperties.Profile codex = new AppProperties.Profile("codex", "Codex", List.of("codex", "exec", "{prompt}"));
         properties.getAgent().setProfiles(List.of(pi, codex));
         when(starter.isAvailable(any())).thenReturn(true);
-        service = new AgentLaunchService(properties, boardService, starter);
+        properties.setInstanceId(INSTANCE_ID);
+        service = new AgentLaunchService(properties, boardService, starter, runService, registry);
+        when(runService.register(any(AgentRunEntity.class))).thenAnswer(invocation -> {
+            AgentRunEntity run = invocation.getArgument(0);
+            run.setId(RUN_ID);
+            return Mono.just(run);
+        });
+        when(runService.updatePid(eq(RUN_ID), any())).thenReturn(Mono.empty());
+        when(runService.finishIfActive(eq(RUN_ID), any(), any(), any())).thenReturn(Mono.just(true));
+        when(process.onExit()).thenReturn(exit);
         when(process.pid()).thenReturn(4242L);
         when(process.isAlive()).thenReturn(true);
         when(starter.start(any(), any(), any())).thenReturn(process);
@@ -66,6 +87,19 @@ class AgentLaunchServiceTest {
         assertEquals("pi", command.getValue().get(0));
         assertTrue(command.getValue().get(2).contains(TASK_ID.toString()));
         assertTrue(!command.getValue().get(2).contains("{"));
+
+        ArgumentCaptor<AgentRunEntity> registered = ArgumentCaptor.forClass(AgentRunEntity.class);
+        verify(runService).register(registered.capture());
+        AgentRunEntity run = registered.getValue();
+        assertEquals(TASK_ID, run.getTaskId());
+        assertEquals("pi", run.getAgentId());
+        assertEquals(AgentRunStatus.RUNNING, run.getStatus());
+        assertEquals(Boolean.TRUE, run.getActive());
+        assertEquals(Boolean.FALSE, run.getStopRequested());
+        assertEquals(INSTANCE_ID, run.getInstanceId());
+        assertTrue(run.getLogFile().startsWith("logs/agent/agent-" + TASK_ID));
+        verify(runService).updatePid(RUN_ID, 4242L);
+        verify(registry).register(RUN_ID, process);
     }
 
     @Test
@@ -77,21 +111,13 @@ class AgentLaunchServiceTest {
     }
 
     @Test
-    @DisplayName("Повторный запуск при работающем агенте -> отказ")
+    @DisplayName("Активный запуск уже есть -> отказ, процесс не стартует")
     void testAlreadyRunning() throws IOException {
-        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+        when(runService.register(any(AgentRunEntity.class))).thenReturn(Mono.error(
+                new ImpossibleOperationException("Agent is already running", "Агент уже запущен и ещё работает")));
 
         StepVerifier.create(service.runForTask(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
-        verify(starter).start(any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("Завершившегося агента можно запустить снова")
-    void testRestartAfterExit() throws IOException {
-        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
-        when(process.isAlive()).thenReturn(false);
-
-        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+        verify(starter, never()).start(any(), any(), any());
     }
 
     @Test
@@ -188,6 +214,40 @@ class AgentLaunchServiceTest {
                 .expectErrorMatches(e -> e instanceof ImpossibleOperationException i
                         && i.getUserMessage().startsWith("Не удалось запустить агента"))
                 .verify();
+        verify(runService).finishIfActive(eq(RUN_ID), eq(AgentRunStatus.FAILED), isNull(), anyString());
+        verify(registry, never()).register(any(), any());
+    }
+
+    @Test
+    @DisplayName("Процесс завершился с кодом 0 -> SUCCESS")
+    void testExitZero() {
+        when(process.exitValue()).thenReturn(0);
+        exit.complete(process);
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        verify(runService).finishIfActive(RUN_ID, AgentRunStatus.SUCCESS, 0, null);
+        verify(registry).remove(RUN_ID);
+    }
+
+    @Test
+    @DisplayName("Процесс завершился с кодом 3 -> FAILED с кодом выхода")
+    void testExitNonZero() {
+        when(process.exitValue()).thenReturn(3);
+        exit.complete(process);
+
+        StepVerifier.create(service.runForAll()).expectNextCount(1).verifyComplete();
+
+        verify(runService).finishIfActive(RUN_ID, AgentRunStatus.FAILED, 3, null);
+        verify(registry).remove(RUN_ID);
+    }
+
+    @Test
+    @DisplayName("Пока процесс работает, итоговый статус не записывается")
+    void testStillRunning() {
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        verify(runService, never()).finishIfActive(any(), any(), any(), any());
     }
 
     @Test

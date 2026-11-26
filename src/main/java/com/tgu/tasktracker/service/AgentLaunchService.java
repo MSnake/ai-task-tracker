@@ -7,15 +7,15 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
-import com.tgu.tasktracker.model.response.AgentRunResponseDto;
+import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -28,6 +28,7 @@ import reactor.core.scheduler.Schedulers;
 /**
  * Запуск ИИ-агентов для работы над задачами. Команда берётся только из конфигурации {@code app.agent.profiles},
  * в неё подставляется задание; пользовательский ввод в команду не попадает (только UUID задачи).
+ * Каждый запуск фиксируется в {@code agent_run}, процесс хранится в {@link AgentProcessRegistry}.
  */
 @Slf4j
 @Service
@@ -43,16 +44,13 @@ public class AgentLaunchService {
     private final AppProperties properties;
     private final TaskBoardService boardService;
     private final AgentProcessStarter processStarter;
-
-    /** Запущенные агенты: ключ — задача, для запуска по всем задачам — {@link #ALL}. */
-    private final Map<UUID, Process> running = new ConcurrentHashMap<>();
-
-    private static final UUID ALL = new UUID(0, 0);
+    private final AgentRunEntityService runService;
+    private final AgentProcessRegistry registry;
 
     /**
      * Запускает агента для одной задачи; задача с меткой Manual отклоняется.
      */
-    public Mono<AgentRunResponseDto> runForTask(UUID taskId) {
+    public Mono<AgentRunEntity> runForTask(UUID taskId) {
         return boardService.getTaskForAgent(taskId)
                 .flatMap(task -> launch(taskId, task.getAgent(), task.getAgentModel(), properties.getAgent().getTaskPrompt()
                         .replace(TASK_PLACEHOLDER, taskId.toString())));
@@ -61,8 +59,8 @@ public class AgentLaunchService {
     /**
      * Запускает агента для всех задач без метки Manual.
      */
-    public Mono<AgentRunResponseDto> runForAll() {
-        return Mono.defer(() -> launch(ALL, null, null, properties.getAgent().getAllPrompt()));
+    public Mono<AgentRunEntity> runForAll() {
+        return Mono.defer(() -> launch(null, null, null, properties.getAgent().getAllPrompt()));
     }
 
     /**
@@ -80,45 +78,72 @@ public class AgentLaunchService {
                 ? Mono.<String>empty() : Mono.just(pickDefault(available).getId()));
     }
 
-    private Mono<AgentRunResponseDto> launch(UUID key, String agentId, String model, String prompt) {
-        return Mono.fromCallable(() -> start(key, agentId, model, prompt))
+    private Mono<AgentRunEntity> launch(UUID taskId, String agentId, String model, String prompt) {
+        return Mono.fromCallable(() -> prepare(taskId, agentId, model, prompt))
                 .subscribeOn(Schedulers.boundedElastic())
-                .doOnSuccess(run -> log.info("Запущен агент: задача {}, pid {}, журнал {}", run.getTaskId(),
-                        run.getPid(), run.getLogFile()))
-                .doOnError(e -> log.error("Не удалось запустить агента для {}: {}", key, e.getMessage()));
+                .flatMap(plan -> runService.register(plan.run()).flatMap(saved -> startProcess(saved, plan)))
+                .doOnSuccess(run -> log.info("Запущен агент: runId {}, задача {}, pid {}, журнал {}", run.getId(),
+                        run.getTaskId(), run.getPid(), run.getLogFile()))
+                .doOnError(e -> log.error("Не удалось запустить агента для {}: {}", taskId, e.getMessage()));
     }
 
-    private AgentRunResponseDto start(UUID key, String agentId, String model, String prompt) throws IOException {
+    private LaunchPlan prepare(UUID taskId, String agentId, String model, String prompt) {
         AppProperties.Agent agent = properties.getAgent();
         if (!agent.isEnabled()) {
             throw new ImpossibleOperationException("Agent launch is disabled", "Запуск агентов отключён в настройках");
         }
-        synchronized (running) {
-            Process existing = running.get(key);
-            if (Objects.nonNull(existing) && existing.isAlive()) {
-                throw new ImpossibleOperationException("Agent is already running for " + key,
-                        "Агент уже запущен и ещё работает");
-            }
-            AppProperties.Profile profile = resolveProfile(agentId);
-            List<String> command = buildCommand(profile, modelFor(profile, agentId, model), prompt);
-            Instant now = Instant.now();
-            Path logFile = Path.of(agent.getLogDir(), "agent-" + (key.equals(ALL) ? "all" : key) + "-"
-                    + LOG_TIME.format(now) + ".log");
-            Process process;
-            try {
-                process = processStarter.start(command, Path.of(agent.getWorkingDir()), logFile);
-            } catch (IOException e) {
-                throw new ImpossibleOperationException("Cannot start agent: " + e.getMessage(),
-                        "Не удалось запустить агента: проверьте команду агента " + profile.getName() + " в app.agent.profiles");
-            }
-            running.put(key, process);
-            return AgentRunResponseDto.builder()
-                    .taskId(key.equals(ALL) ? null : key)
-                    .pid(process.pid())
-                    .startedAt(now)
-                    .logFile(logFile.toString().replace(java.io.File.separatorChar, '/'))
-                    .build();
-        }
+        AppProperties.Profile profile = resolveProfile(agentId);
+        String effectiveModel = modelFor(profile, agentId, model);
+        List<String> command = buildCommand(profile, effectiveModel, prompt);
+        Instant now = Instant.now();
+        Path logFile = Path.of(agent.getLogDir(), "agent-" + (Objects.isNull(taskId) ? "all" : taskId) + "-"
+                + LOG_TIME.format(now) + ".log");
+        AgentRunEntity run = AgentRunEntity.builder()
+                .taskId(taskId)
+                .agentId(profile.getId())
+                .model(effectiveModel)
+                .logFile(logFile.toString().replace(java.io.File.separatorChar, '/'))
+                .instanceId(properties.getInstanceId())
+                .status(AgentRunStatus.RUNNING)
+                .active(true)
+                .stopRequested(false)
+                .startedAt(now)
+                .build();
+        return new LaunchPlan(run, command, logFile, profile.getName(), Path.of(agent.getWorkingDir()));
+    }
+
+    /**
+     * Стартует процесс для уже зарегистрированного запуска; ошибка старта переводит запуск в {@code FAILED}.
+     */
+    private Mono<AgentRunEntity> startProcess(AgentRunEntity run, LaunchPlan plan) {
+        return Mono.fromCallable(() -> processStarter.start(plan.command(), plan.workingDir(), plan.logFile()))
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(IOException.class, e -> runService
+                        .finishIfActive(run.getId(), AgentRunStatus.FAILED, null, "Cannot start agent: " + e.getMessage())
+                        .then(Mono.error(new ImpossibleOperationException("Cannot start agent: " + e.getMessage(),
+                                "Не удалось запустить агента: проверьте команду агента " + plan.profileName()
+                                        + " в app.agent.profiles"))))
+                .flatMap(process -> {
+                    registry.register(run.getId(), process);
+                    watchExit(run.getId(), process);
+                    run.setPid(process.pid());
+                    return runService.updatePid(run.getId(), process.pid()).thenReturn(run);
+                });
+    }
+
+    /**
+     * По завершении процесса фиксирует итог запуска; уже остановленный запуск не перезаписывается.
+     */
+    private void watchExit(UUID runId, Process process) {
+        Mono.fromFuture(process.onExit())
+                .flatMap(finished -> {
+                    int exitCode = finished.exitValue();
+                    return runService.finishIfActive(runId,
+                            exitCode == 0 ? AgentRunStatus.SUCCESS : AgentRunStatus.FAILED, exitCode, null);
+                })
+                .doFinally(signal -> registry.remove(runId))
+                .subscribe(updated -> { },
+                        e -> log.error("Не удалось записать завершение запуска агента {}: {}", runId, e.getMessage()));
     }
 
     /**
@@ -147,7 +172,6 @@ public class AgentLaunchService {
         return command.stream().map(part -> part.replace(PROMPT_PLACEHOLDER, prompt)).toList();
     }
 
-
     private List<AppProperties.Profile> availableProfiles() {
         return properties.getAgent().getProfiles().stream()
                 .filter(profile -> !profile.getCommand().isEmpty()
@@ -170,5 +194,12 @@ public class AgentLaunchService {
                 .or(() -> available.stream().findFirst())
                 .orElseThrow(() -> new ImpossibleOperationException("No agents installed locally",
                         "Не найден ни один установленный агент (pi, opencode, claude, codex)"));
+    }
+
+    /**
+     * Подготовленный запуск: строка {@code agent_run} и параметры процесса.
+     */
+    private record LaunchPlan(AgentRunEntity run, List<String> command, Path logFile, String profileName,
+                              Path workingDir) {
     }
 }

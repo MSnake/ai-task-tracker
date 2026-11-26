@@ -1,9 +1,10 @@
 package com.tgu.tasktracker.controller;
 
+import static com.tgu.tasktracker.TestHelper.RUN_ID;
 import static com.tgu.tasktracker.TestHelper.TASK_ID;
+import static com.tgu.tasktracker.TestHelper.createTestRun;
 import static org.mockito.Mockito.when;
 
-import java.time.Instant;
 import java.util.List;
 
 import com.tgu.tasktracker.config.ReactiveContextFilter;
@@ -11,7 +12,9 @@ import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.handler.GlobalExceptionHandler;
-import com.tgu.tasktracker.model.response.AgentRunResponseDto;
+import com.tgu.tasktracker.mapper.entity.AgentRunEntityMapperImpl;
+import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.service.AgentLaunchService;
 import com.tgu.tasktracker.service.AgentModelService;
 import com.tgu.tasktracker.service.AgentModels;
@@ -27,7 +30,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
 @WebFluxTest(AgentController.class)
-@ContextConfiguration(classes = {AgentController.class, GlobalExceptionHandler.class, ReactiveContextFilter.class})
+@ContextConfiguration(classes = {AgentController.class, GlobalExceptionHandler.class, ReactiveContextFilter.class,
+        AgentRunEntityMapperImpl.class})
 @DisplayName("Класс AgentController")
 class AgentControllerTest {
 
@@ -40,9 +44,11 @@ class AgentControllerTest {
     @MockitoBean
     private AgentModelService modelService;
 
-    private AgentRunResponseDto run(boolean forTask) {
-        return AgentRunResponseDto.builder().taskId(forTask ? TASK_ID : null).pid(7L)
-                .startedAt(Instant.parse("2026-10-22T10:00:00Z")).logFile("logs/agent/a.log").build();
+    private AgentRunEntity run(boolean forTask) {
+        AgentRunEntity run = createTestRun(AgentRunStatus.RUNNING, true);
+        run.setPid(7L);
+        run.setTaskId(forTask ? TASK_ID : null);
+        return run;
     }
 
     @Test
@@ -77,7 +83,9 @@ class AgentControllerTest {
 
         client.post().uri("/api/v1/agent/run").exchange()
                 .expectStatus().isAccepted()
-                .expectBody().jsonPath("$.pid").isEqualTo(7).jsonPath("$.taskId").doesNotExist();
+                .expectBody().jsonPath("$.pid").isEqualTo(7).jsonPath("$.taskId").doesNotExist()
+                .jsonPath("$.id").isEqualTo(RUN_ID.toString()).jsonPath("$.status").isEqualTo("RUNNING")
+                .jsonPath("$.active").isEqualTo(true);
     }
 
     @Test

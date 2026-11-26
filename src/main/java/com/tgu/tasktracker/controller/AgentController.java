@@ -2,6 +2,7 @@ package com.tgu.tasktracker.controller;
 
 import java.util.UUID;
 
+import com.tgu.tasktracker.mapper.entity.AgentRunEntityMapper;
 import com.tgu.tasktracker.model.response.AgentModelResponseDto;
 import com.tgu.tasktracker.model.response.AgentResponseDto;
 import com.tgu.tasktracker.model.response.AgentRunResponseDto;
@@ -32,6 +33,7 @@ import reactor.core.publisher.Mono;
 public class AgentController {
 
     private final AgentLaunchService launchService;
+    private final AgentRunEntityMapper runMapper;
     private final AgentModelService modelService;
 
     @GetMapping("/agent")
@@ -57,13 +59,13 @@ public class AgentController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     @Operation(summary = "Запустить агента для всех задач без метки Manual")
     public Mono<AgentRunResponseDto> runForAll() {
-        return launchService.runForAll();
+        return launchService.runForAll().map(runMapper::entityToResponseDto);
     }
 
     @PostMapping("/task/{id}/agent/run")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @Operation(summary = "Запустить агента для выполнения или продолжения задачи (кроме задач с меткой Manual)")
     public Mono<AgentRunResponseDto> runForTask(@PathVariable UUID id) {
-        return launchService.runForTask(id);
+        return launchService.runForTask(id).map(runMapper::entityToResponseDto);
     }
 }
