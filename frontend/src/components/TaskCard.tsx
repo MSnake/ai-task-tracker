@@ -15,10 +15,12 @@ interface Props {
   overlay?: boolean;
   /** Запуск агента для задачи; кнопка показывается только у задач без метки Manual. */
   onRunAgent?: (id: string) => void;
+  /** Показывать метку рабочей области рядом с ключом (общая доска «Все задачи»). */
+  showWorkspace?: boolean;
 }
 
-/** Краткая карточка задачи на доске: иконка, название, дата заведения и дедлайн. */
-export function TaskCard({ task, onOpen, showQuestions = false, overlay = false, onRunAgent }: Props) {
+/** Краткая карточка задачи на доске: иконка, ключ, название, дата заведения и дедлайн. */
+export function TaskCard({ task, onOpen, showQuestions = false, overlay = false, onRunAgent, showWorkspace = false }: Props) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, disabled: overlay });
   const overdue = isOverdue(task.dueDate);
 
@@ -42,6 +44,16 @@ export function TaskCard({ task, onOpen, showQuestions = false, overlay = false,
     >
       <TaskIcon task={task} />
       <div className="task-card__body">
+        {task.key && (
+          <div className="task-card__key">
+            {task.key}
+            {showWorkspace && task.workspaceCode && (
+              <span className="ws-tag" title={`Рабочая область ${task.workspaceCode}`}>
+                {task.workspaceCode}
+              </span>
+            )}
+          </div>
+        )}
         <div className="task-card__title">{task.title}</div>
         <ModeBadge manual={task.manual} />
         <div className="task-card__meta">Создана: {formatDate(task.createTime)}</div>

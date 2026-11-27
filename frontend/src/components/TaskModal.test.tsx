@@ -210,4 +210,11 @@ describe('TaskModal', () => {
     expect(screen.queryByRole('combobox', { name: 'Агент исполнения' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Запустить агента' })).not.toBeInTheDocument();
   });
+
+  it('показывает ключ задачи в заголовке карточки', async () => {
+    renderModal(makeTask({ key: 'TEAM-7', title: 'Подготовить отчёт' }));
+
+    expect(await screen.findByText('TEAM-7')).toHaveClass('task-view__key');
+    expect(screen.getByRole('heading', { name: 'Подготовить отчёт' })).toBeInTheDocument();
+  });
 });

@@ -110,6 +110,8 @@ export interface AgentRun {
   id: string;
   taskId?: string | null;
   taskTitle?: string | null;
+  /** Ключ задачи (TEAM-1). */
+  taskKey?: string | null;
   agentId: string;
   model?: string | null;
   pid?: number | null;

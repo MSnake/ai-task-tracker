@@ -93,7 +93,13 @@ export function App() {
               </button>
             </div>
           )}
-          <Board tasks={tasks} loading={isLoading} onOpen={setOpenId} onRunAgent={(id) => runAgent.mutate(id)} />
+          <Board
+            tasks={tasks}
+            loading={isLoading}
+            onOpen={setOpenId}
+            onRunAgent={(id) => runAgent.mutate(id)}
+            showWorkspace={selected === ALL_WORKSPACES}
+          />
         </div>
       </div>
       {openId && <TaskModal key={openId} taskId={openId} onClose={() => setOpenId(null)} />}

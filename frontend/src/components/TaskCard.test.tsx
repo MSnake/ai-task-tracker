@@ -82,4 +82,33 @@ describe('TaskCard', () => {
 
     expect(screen.getByText('Неотвеченных вопросов: 3')).toBeInTheDocument();
   });
+
+  it('показывает ключ задачи', () => {
+    renderCard(makeTask({ key: 'TEAM-7' }));
+
+    expect(screen.getByText('TEAM-7')).toHaveClass('task-card__key');
+  });
+
+  it('метка области показывается только при showWorkspace', () => {
+    const task = makeTask({ key: 'TEAM-7', workspaceCode: 'TEAM' });
+    const { rerender } = render(
+      <DndContext>
+        <TaskCard task={task} onOpen={() => undefined} />
+      </DndContext>,
+    );
+    expect(screen.queryByTitle('Рабочая область TEAM')).not.toBeInTheDocument();
+
+    rerender(
+      <DndContext>
+        <TaskCard task={task} onOpen={() => undefined} showWorkspace />
+      </DndContext>,
+    );
+    expect(screen.getByTitle('Рабочая область TEAM')).toHaveTextContent('TEAM');
+  });
+
+  it('без ключа (старые данные) ключ не показывается', () => {
+    renderCard(makeTask({ key: null }));
+
+    expect(document.querySelector('.task-card__key')).toBeNull();
+  });
 });

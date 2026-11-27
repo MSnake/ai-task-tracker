@@ -109,6 +109,7 @@ export function TaskModal({ taskId, onClose }: Props) {
             <header className="task-view__head">
               <TaskIcon task={task} size="lg" />
               <div>
+                {task.key && <div className="task-view__key">{task.key}</div>}
                 <h2 className="dialog__title">{task.title}</h2>
                 <div className="task-view__controls">
                   <span className="chip">{STATUS_TITLES[task.status]}</span>

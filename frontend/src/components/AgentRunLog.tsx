@@ -54,6 +54,11 @@ export function AgentRunLog({ run, onClose }: Props) {
           <span>
             active: <b>{String(run.active)}</b>
           </span>
+          {run.directoryPath && (
+            <span className="mono run-log__file" title="Каталог задачи">
+              {run.directoryPath}
+            </span>
+          )}
           <span className="mono run-log__file">{run.logFile}</span>
         </div>
         {run.error && <div className="run-log__error">{run.error}</div>}

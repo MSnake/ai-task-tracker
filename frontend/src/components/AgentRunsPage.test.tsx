@@ -11,7 +11,7 @@ const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 
 const runs = [
-  makeRun(),
+  makeRun({ taskKey: 'TEAM-1', directoryPath: 'workspaces/TEAM/TEAM-1' }),
   makeRun({ id: 'r2', taskId: 't2', taskTitle: 'Исправить валидацию', stopRequested: true }),
   makeRun({ id: 'r3', status: 'SUCCESS', active: false, exitCode: 0, taskId: null, taskTitle: null,
     finishedAt: '2026-11-26T18:10:00Z' }),
@@ -141,5 +141,14 @@ describe('AgentRunsPage', () => {
     );
 
     expect(await screen.findByText('Запусков пока нет')).toBeInTheDocument();
+  });
+
+  it('показывает ключ задачи в таблице и каталог задачи в панели лога', async () => {
+    setup();
+
+    expect(await screen.findByText('TEAM-1')).toHaveClass('runs-table__key');
+    await userEvent.setup().click(screen.getAllByText('Подготовить отчёт')[0]);
+
+    expect(await screen.findByText('workspaces/TEAM/TEAM-1')).toBeInTheDocument();
   });
 });

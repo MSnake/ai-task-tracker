@@ -47,7 +47,10 @@ export function AgentRunsPage({ onBack }: Props) {
         }
       }}
     >
-      <td>{run.taskTitle ?? (run.taskId ? run.taskId : 'Все задачи без метки Manual')}</td>
+      <td>
+        {run.taskKey && <div className="runs-table__key">{run.taskKey}</div>}
+        {run.taskTitle ?? (run.taskId ? run.taskId : 'Все задачи без метки Manual')}
+      </td>
       <td>
         {run.agentId}
         <div className="muted">{run.model ?? 'модель по умолчанию'}</div>

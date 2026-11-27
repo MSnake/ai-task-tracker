@@ -14,12 +14,14 @@ interface Props {
   loading?: boolean;
   onOpen: (id: string) => void;
   onRunAgent?: (id: string) => void;
+  /** Показывать метку рабочей области на карточках (общая доска). */
+  showWorkspace?: boolean;
 }
 
 const ALL_STATUSES: TaskStatus[] = [...BOARD_STATUSES.map((item) => item.status), 'REVISION'];
 
 /** Доска: пять колонок и панель Revision; карточки переносятся в любую колонку. */
-export function Board({ tasks, loading = false, onOpen, onRunAgent }: Props) {
+export function Board({ tasks, loading = false, onOpen, onRunAgent, showWorkspace = false }: Props) {
   const move = useMoveTask();
   const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -54,6 +56,7 @@ export function Board({ tasks, loading = false, onOpen, onRunAgent }: Props) {
             tasks={tasks.filter((task) => task.status === status)}
             onOpen={onOpen}
             onRunAgent={onRunAgent}
+            showWorkspace={showWorkspace}
           />
         ))}
       </div>
