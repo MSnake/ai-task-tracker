@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="changelog-1.7-add_column-agent_run-directory_path" author="tasktracker">
+        <comment>Каталог задачи, в котором работал агент</comment>
+        <addColumn tableName="agent_run">
+            <column name="directory_path" type="varchar(1024)"
+                    remarks="Каталог задачи, в котором запущен агент; пусто для старых запусков по всем задачам"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="agent_run" columnName="directory_path"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

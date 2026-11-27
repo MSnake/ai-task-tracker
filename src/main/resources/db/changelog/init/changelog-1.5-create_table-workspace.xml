@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="changelog-1.5-create_table-workspace" author="tasktracker">
+        <comment>Таблица рабочих областей: код, название, признак Manual по умолчанию, область по умолчанию, счётчик номеров задач</comment>
+        <createTable tableName="workspace" remarks="Рабочие области задач">
+            <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор рабочей области">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="code" type="varchar(10)" remarks="Код области (A-Z, 0-9, до 10 символов), не меняется после создания">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="varchar(128)" remarks="Название рабочей области">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="text" remarks="Описание рабочей области, может быть пустым"/>
+            <column name="owner" type="varchar(128)" remarks="Владелец области; пока всегда пусто"/>
+            <column name="manual" type="boolean" defaultValueBoolean="false"
+                    remarks="Значение Manual по умолчанию для новых задач области">
+                <constraints nullable="false"/>
+            </column>
+            <column name="is_default" type="boolean" defaultValueBoolean="false"
+                    remarks="Область по умолчанию (ровно одна), открывается первой на главной странице">
+                <constraints nullable="false"/>
+            </column>
+            <column name="next_number" type="bigint" defaultValueNumeric="1"
+                    remarks="Следующий свободный номер задачи в области">
+                <constraints nullable="false"/>
+            </column>
+            <column name="create_time" type="bigint" defaultValueComputed="${now}" remarks="Время создания (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="create_user" type="varchar(64)" defaultValue="system" remarks="Кто создал запись">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_time" type="bigint" defaultValueComputed="${now}" remarks="Время изменения (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_user" type="varchar(64)" defaultValue="system" remarks="Кто изменил запись">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="workspace" indexName="uq_workspace_code" unique="true">
+            <column name="code"/>
+        </createIndex>
+        <sql dbms="postgresql">create unique index uq_workspace_default on workspace ((true)) where is_default</sql>
+        <rollback>
+            <dropTable tableName="workspace"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
