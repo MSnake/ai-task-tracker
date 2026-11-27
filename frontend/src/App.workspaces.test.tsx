@@ -89,4 +89,18 @@ describe('App: рабочие области', () => {
     expect(screen.getByText('Задача CVSI')).toBeInTheDocument();
     expect(window.location.search).toBe('?workspace=TEAMCVSI');
   });
+
+  it('«Управление областями» открывает экран областей, «Доска» возвращает', async () => {
+    renderApp('/');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: /Управление областями/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Рабочие области', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Добавить задачу' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Вернуться к доске' }));
+
+    expect(await screen.findByRole('button', { name: 'Добавить задачу' })).toBeInTheDocument();
+  });
 });

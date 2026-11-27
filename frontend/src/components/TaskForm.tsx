@@ -152,6 +152,7 @@ export function TaskForm({ task, fixedWorkspace, workspaces, busy = false, onSub
         <label className="field">
           <span className="field__label">Рабочая область</span>
           <select
+            className="input"
             value={workspaceId}
             onChange={(event) => {
               setChosenWorkspaceId(event.target.value);

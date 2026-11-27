@@ -7,10 +7,11 @@ import { AgentRunsPage } from './components/AgentRunsPage';
 import { Board } from './components/Board';
 import { CreateTaskModal } from './components/CreateTaskModal';
 import { TaskModal } from './components/TaskModal';
+import { WorkspacesPage } from './components/WorkspacesPage';
 import { ALL_WORKSPACES, WorkspaceSidebar } from './components/WorkspaceSidebar';
 import { useActiveAgentRunCount, useRunAgent, useRunAgents, useTasks, useWorkspaces } from './hooks';
 
-type View = 'board' | 'runs';
+type View = 'board' | 'runs' | 'workspaces';
 
 const WORKSPACE_PARAM = 'workspace';
 
@@ -54,6 +55,14 @@ export function App() {
     window.history.replaceState(null, '', `?${WORKSPACE_PARAM}=${encodeURIComponent(code)}`);
   };
 
+  if (view === 'workspaces') {
+    return (
+      <div className="app">
+        <WorkspacesPage onBack={() => setView('board')} />
+      </div>
+    );
+  }
+
   if (view === 'runs') {
     return (
       <div className="app">
@@ -70,7 +79,7 @@ export function App() {
           tasks={data ?? []}
           selected={selected}
           onSelect={select}
-          onManage={() => undefined}
+          onManage={() => setView('workspaces')}
         />
         <div className="app__main">
           <header className="app__header">

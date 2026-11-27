@@ -197,6 +197,10 @@ textarea:focus-visible,
   }
 }
 
+.workspaces__new {
+  margin-left: auto;
+}
+
 /* Кнопки */
 .btn {
   border: 1px solid transparent;
