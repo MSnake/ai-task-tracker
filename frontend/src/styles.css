@@ -1106,24 +1106,21 @@ textarea:focus-visible,
 }
 
 .list-btn {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 44px;
+  gap: 8px;
   height: 44px;
-  margin-left: auto;
-  padding: 0;
-  border: 2px solid var(--black);
-  border-radius: 50%;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--gray-line);
+  border-radius: var(--radius);
   background: var(--white);
+  font-weight: 600;
   cursor: pointer;
-  transition: background var(--transition), transform var(--transition);
+  transition: background var(--transition);
 }
 
 .list-btn:hover {
   background: var(--blue-soft);
-  transform: scale(1.06);
 }
 
 .list-btn img {
@@ -1132,9 +1129,6 @@ textarea:focus-visible,
 }
 
 .list-btn__dot {
-  position: absolute;
-  top: -6px;
-  right: -6px;
   min-width: 20px;
   height: 20px;
   padding: 0 5px;

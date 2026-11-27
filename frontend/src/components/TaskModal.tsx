@@ -21,7 +21,7 @@ interface Props {
 const STATUS_TITLES: Record<string, string> = {
   BACKLOG: 'Backlog',
   ANALYSE: 'Analyse',
-  IN_PROGRESS: 'InProgress',
+  IN_PROGRESS: 'In Progress',
   CHECKING: 'Checking',
   DONE: 'Done',
   REVISION: 'Revision',

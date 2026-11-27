@@ -46,7 +46,7 @@ export interface TaskInput {
 export const BOARD_STATUSES: { status: TaskStatus; title: string }[] = [
   { status: 'BACKLOG', title: 'Backlog' },
   { status: 'ANALYSE', title: 'Analyse' },
-  { status: 'IN_PROGRESS', title: 'InProgress' },
+  { status: 'IN_PROGRESS', title: 'In Progress' },
   { status: 'CHECKING', title: 'Checking' },
   { status: 'DONE', title: 'Done' },
 ];
