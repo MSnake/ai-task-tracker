@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -99,15 +100,79 @@ public class TaskBoardService {
      * Список задач со счётчиками вопросов; при непустом {@code status} — только с этим статусом.
      */
     public Flux<TaskSummary> listTasks(TaskStatus status) {
-        return Mono.zip(
+        return listTasks(status, null);
+    }
+
+    /**
+     * Список задач со счётчиками вопросов; необязательные фильтры: статус и код рабочей области (неизвестный код —
+     * {@link NotFoundException}).
+     */
+    public Flux<TaskSummary> listTasks(TaskStatus status, String workspaceCode) {
+        Mono<Optional<UUID>> workspaceFilter = StringUtils.hasText(workspaceCode)
+                ? workspaceService.getByCode(workspaceCode).map(workspace -> Optional.of(workspace.getId()))
+                : Mono.just(Optional.<UUID>empty());
+        return workspaceFilter.flatMapMany(workspaceId -> Mono.zip(
                         taskService.findAllLight(status).collectList(),
                         questionService.countByTask().collectMap(TaskQuestionCount::taskId, Function.identity()))
                 .flatMapMany(tuple -> {
                     Map<UUID, TaskQuestionCount> counts = tuple.getT2();
                     return Flux.fromIterable(tuple.getT1().stream()
+                            .filter(task -> workspaceId.isEmpty() || workspaceId.get().equals(task.getWorkspaceId()))
                             .map(task -> toSummary(task, counts.get(task.getId())))
                             .collect(Collectors.toList()));
-                });
+                }));
+    }
+
+    /**
+     * Идентификатор задачи по UUID или ключу {@code TEAM-1}.
+     */
+    public Mono<UUID> resolveTaskId(String idOrKey) {
+        return taskService.resolveId(idOrKey);
+    }
+
+    /**
+     * Создаёт задачу в рабочей области по её коду (регистр не важен); неизвестный код — {@link NotFoundException}.
+     */
+    @Transactional
+    public Mono<TaskEntity> createTaskInWorkspace(String workspaceCode, TaskEntity task, ActorType actor) {
+        return workspaceService.getByCode(workspaceCode).flatMap(workspace -> {
+            task.setWorkspaceId(workspace.getId());
+            return createTask(task, actor);
+        });
+    }
+
+    /**
+     * Агент меняет метку Manual только у задач, которые создал сам; у остальных — {@link ImpossibleOperationException}.
+     */
+    @Transactional
+    public Mono<TaskEntity> changeManualByAgent(UUID taskId, boolean manual) {
+        return taskService.getById(taskId).flatMap(task -> {
+            if (!Boolean.TRUE.equals(task.getCreatedByAgent())) {
+                return Mono.<TaskEntity>error(new ImpossibleOperationException(
+                        "Agents may change Manual only on tasks they created: " + taskId,
+                        "Агент может менять метку Manual только у созданных им задач"));
+            }
+            task.setManual(manual);
+            clearAgentIfManual(task);
+            return taskService.update(task);
+        }).doOnSuccess(saved -> log.info("Агент изменил Manual задачи {} на {}", taskId, manual))
+                .doOnError(e -> log.error("Агент не смог изменить Manual задачи {}: {}", taskId, e.getMessage()));
+    }
+
+    /**
+     * Изменение задачи агентом (MCP {@code update_task}). Без {@code manual} Manual-задачу менять нельзя; с {@code manual}
+     * сначала меняется метка (только у созданных агентом задач), затем — переданные поля, если метка снята.
+     */
+    @Transactional
+    public Mono<TaskEntity> updateTaskByAgent(UUID taskId, String title, String description, Instant dueDate, Boolean manual) {
+        Mono<TaskEntity> patch = Mono.defer(() -> getTaskForAgent(taskId)
+                .then(Mono.defer(() -> patchTask(taskId, title, description, dueDate))));
+        if (Objects.isNull(manual)) {
+            return patch;
+        }
+        boolean hasFields = Objects.nonNull(title) || Objects.nonNull(description) || Objects.nonNull(dueDate);
+        Mono<TaskEntity> changed = changeManualByAgent(taskId, manual);
+        return hasFields ? changed.then(patch) : changed;
     }
 
     /**

@@ -71,10 +71,10 @@ class TaskMcpToolsTest {
 
         @Test
         void testOk() {
-            when(boardService.listTasks(TaskStatus.REVISION))
+            when(boardService.listTasks(TaskStatus.REVISION, null))
                     .thenReturn(Flux.just(new TaskSummary(createTestTask(TaskStatus.REVISION), 1, 1)));
 
-            List<TaskResponseDto> result = tools.listTasks("revision");
+            List<TaskResponseDto> result = tools.listTasks("revision", null);
 
             assertEquals(1, result.size());
             assertEquals(1L, result.get(0).getUnansweredQuestionsCount());
@@ -83,15 +83,27 @@ class TaskMcpToolsTest {
         @Test
         @DisplayName("Без фильтра")
         void testNoFilter() {
-            when(boardService.listTasks(null)).thenReturn(Flux.empty());
+            when(boardService.listTasks(null, null)).thenReturn(Flux.empty());
 
-            assertEquals(0, tools.listTasks(null).size());
+            assertEquals(0, tools.listTasks(null, null).size());
         }
 
         @Test
         @DisplayName("Неизвестный статус")
         void testBadStatus() {
-            assertThrows(ValidationException.class, () -> tools.listTasks("WRONG"));
+            assertThrows(ValidationException.class, () -> tools.listTasks("WRONG", null));
+        }
+
+        @Test
+        @DisplayName("Фильтр по рабочей области передаётся сервису")
+        void testWorkspaceFilter() {
+            when(boardService.listTasks(null, "TEAM"))
+                    .thenReturn(Flux.just(new TaskSummary(createTestTask(TaskStatus.BACKLOG), 0, 0)));
+
+            List<TaskResponseDto> result = tools.listTasks(null, "TEAM");
+
+            assertEquals(1, result.size());
+            assertEquals("TEAM-1", result.get(0).getKey());
         }
     }
 
@@ -121,9 +133,32 @@ class TaskMcpToolsTest {
         }
 
         @Test
-        @DisplayName("Некорректный UUID")
+        @DisplayName("Некорректный идентификатор и ключ")
         void testBadUuid() {
+            when(boardService.resolveTaskId("abc")).thenReturn(Mono.error(
+                    new ValidationException("Task key is invalid: abc", "Неверный ключ задачи")));
+
             assertThrows(ValidationException.class, () -> tools.getTask("abc"));
+        }
+
+        @Test
+        @DisplayName("Задача по ключу TEAM-1 и по UUID — одна и та же")
+        void testByKey() {
+            when(boardService.resolveTaskId("TEAM-1")).thenReturn(Mono.just(TASK_ID));
+            when(boardService.getTask(TASK_ID)).thenReturn(Mono.just(
+                    new TaskDetails(createTestTask(TaskStatus.IN_PROGRESS), List.of())));
+
+            assertEquals(tools.getTask(TASK).getId(), tools.getTask("TEAM-1").getId());
+            assertEquals("TEAM-1", tools.getTask("TEAM-1").getKey());
+        }
+
+        @Test
+        @DisplayName("Неизвестный ключ -> NotFoundException")
+        void testUnknownKey() {
+            when(boardService.resolveTaskId("TEAM-99")).thenReturn(Mono.error(
+                    new NotFoundException("Task not found: TEAM-99", "Задача не найдена")));
+
+            assertThrows(NotFoundException.class, () -> tools.getTask("TEAM-99"));
         }
     }
 
@@ -133,34 +168,51 @@ class TaskMcpToolsTest {
 
         @Test
         void testCreate() {
-            when(boardService.createTask(any(), eq(ActorType.AGENT))).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+            when(boardService.createTaskInWorkspace(eq("TEAM"), any(), eq(ActorType.AGENT)))
+                    .thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
 
-            tools.createTask("Заголовок", "Описание", "2026-11-01");
+            tools.createTask("TEAM", "Заголовок", "Описание", "2026-11-01", null);
 
             ArgumentCaptor<TaskEntity> captor = ArgumentCaptor.forClass(TaskEntity.class);
-            verify(boardService).createTask(captor.capture(), eq(ActorType.AGENT));
+            verify(boardService).createTaskInWorkspace(eq("TEAM"), captor.capture(), eq(ActorType.AGENT));
             assertEquals("Заголовок", captor.getValue().getTitle());
+            assertNull(captor.getValue().getManual());
             assertEquals(Instant.parse("2026-11-01T00:00:00Z"), captor.getValue().getDueDate());
         }
 
         @Test
         @DisplayName("Создание без дедлайна")
         void testCreateNoDueDate() {
-            when(boardService.createTask(any(), eq(ActorType.AGENT))).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+            when(boardService.createTaskInWorkspace(eq("TEAM"), any(), eq(ActorType.AGENT)))
+                    .thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
 
-            tools.createTask("Заголовок", null, null);
+            tools.createTask("TEAM", "Заголовок", null, null, true);
 
             ArgumentCaptor<TaskEntity> captor = ArgumentCaptor.forClass(TaskEntity.class);
-            verify(boardService).createTask(captor.capture(), eq(ActorType.AGENT));
+            verify(boardService).createTaskInWorkspace(eq("TEAM"), captor.capture(), eq(ActorType.AGENT));
             assertNull(captor.getValue().getDueDate());
+            assertEquals(Boolean.TRUE, captor.getValue().getManual());
         }
 
         @Test
         void testUpdate() {
-            when(boardService.patchTask(TASK_ID, "Новое", null, null))
+            when(boardService.updateTaskByAgent(TASK_ID, "Новое", null, null, null))
                     .thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
 
-            assertEquals(TASK_ID, tools.updateTask(TASK, "Новое", null, null).getId());
+            assertEquals(TASK_ID, tools.updateTask(TASK, "Новое", null, null, null).getId());
+        }
+
+        @Test
+        @DisplayName("update_task передаёт manual сервису; для чужой Manual-задачи — ошибка")
+        void testUpdateManual() {
+            when(boardService.updateTaskByAgent(TASK_ID, null, null, null, false))
+                    .thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+            assertEquals(TASK_ID, tools.updateTask(TASK, null, null, null, false).getId());
+
+            when(boardService.updateTaskByAgent(TASK_ID, null, null, null, true)).thenReturn(Mono.error(
+                    new ImpossibleOperationException("Agents may change Manual only on tasks they created",
+                            "Агент может менять Manual только у созданных им задач")));
+            assertThrows(ImpossibleOperationException.class, () -> tools.updateTask(TASK, null, null, null, true));
         }
 
         @Test
@@ -206,11 +258,12 @@ class TaskMcpToolsTest {
             when(boardService.changeStatus(any(), any(), any())).thenReturn(Mono.empty());
             when(boardService.addQuestion(any(), any())).thenReturn(Mono.empty());
             when(boardService.setAnswer(any(), any(), any())).thenReturn(Mono.empty());
-            when(boardService.patchTask(any(), any(), any(), any())).thenReturn(Mono.empty());
+            when(boardService.updateTaskByAgent(any(), any(), any(), any(), any())).thenReturn(Mono.error(
+                    new ImpossibleOperationException("marked Manual", "Задача помечена как Manual")));
             assertThrows(ImpossibleOperationException.class, () -> tools.moveTask(TASK, "IN_PROGRESS"));
             assertThrows(ImpossibleOperationException.class, () -> tools.askQuestion(TASK, "?"));
             assertThrows(ImpossibleOperationException.class, () -> tools.recordAnswer(TASK, QUESTION, "A"));
-            assertThrows(ImpossibleOperationException.class, () -> tools.updateTask(TASK, "Н", null, null));
+            assertThrows(ImpossibleOperationException.class, () -> tools.updateTask(TASK, "Н", null, null, null));
         }
 
         @Test

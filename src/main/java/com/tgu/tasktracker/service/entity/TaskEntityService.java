@@ -8,9 +8,13 @@ import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.dao.repository.TaskR2dbcRepository;
 import com.tgu.tasktracker.exception.NotFoundException;
+import com.tgu.tasktracker.exception.ValidationException;
+import com.tgu.tasktracker.utils.ParseUtils;
+import com.tgu.tasktracker.utils.TaskKeyUtils;
 import com.tgu.tasktracker.utils.ContextUtil;
 
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +54,25 @@ public class TaskEntityService extends BaseEntityService<TaskEntity, UUID> {
      */
     public Mono<TaskEntity> getLightById(UUID id) {
         return repository.findLightById(id).switchIfEmpty(Mono.error(notFound(id)));
+    }
+
+    /**
+     * Идентификатор задачи по UUID или по ключу {@code TEAM-1} (регистр кода не важен). UUID возвращается без обращения
+     * к БД; неверный формат — {@link ValidationException}, неизвестный ключ — {@link NotFoundException}.
+     */
+    public Mono<UUID> resolveId(String idOrKey) {
+        return Mono.defer(() -> {
+            if (!StringUtils.hasText(idOrKey)) {
+                return Mono.<UUID>error(new ValidationException("Task id or key is required", "Не указан идентификатор или ключ задачи"));
+            }
+            String value = idOrKey.trim();
+            if (ParseUtils.isUuid(value)) {
+                return Mono.just(UUID.fromString(value));
+            }
+            TaskKeyUtils.ParsedKey key = TaskKeyUtils.parse(value);
+            return repository.findIdByKey(key.code(), key.number()).switchIfEmpty(Mono.error(
+                    new NotFoundException("Task not found: " + value, "Задача не найдена: " + value)));
+        });
     }
 
     /**

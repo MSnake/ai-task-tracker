@@ -69,39 +69,48 @@ public class TaskMcpTools {
     }
 
     @Tool(name = "list_tasks", description = "List tasks of the kanban board with question counters. "
-            + "Optional status filter: BACKLOG, ANALYSE, IN_PROGRESS, CHECKING, DONE, REVISION.")
+            + "Optional filters: status (BACKLOG, ANALYSE, IN_PROGRESS, CHECKING, DONE, REVISION) and workspaceCode (e.g. TEAM). "
+            + "Every task has a key like TEAM-1 that can be used instead of the UUID in all tools.")
     public List<TaskResponseDto> listTasks(
-            @ToolParam(description = "Optional status filter", required = false) String status) {
+            @ToolParam(description = "Optional status filter", required = false) String status,
+            @ToolParam(description = "Optional workspace code filter, e.g. TEAM", required = false) String workspaceCode) {
         TaskStatus parsed = ParseUtils.parseStatus(status);
-        return awaitList(boardService.listTasks(parsed).map(resultMapper::summaryToResponseDto));
+        return awaitList(boardService.listTasks(parsed, workspaceCode).map(resultMapper::summaryToResponseDto));
     }
 
     @Tool(name = "get_task", description = "Get a task with its full question-answer journal. "
             + "Call it at the start of work and after the human restarts you, to see human clarifications.")
-    public TaskResponseDto getTask(@ToolParam(description = "Task UUID") String taskId) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+    public TaskResponseDto getTask(@ToolParam(description = "Task UUID or key like TEAM-1") String taskId) {
+        UUID id = resolveId(taskId);
         return await(boardService.getTask(id).map(resultMapper::detailsToResponseDto));
     }
 
-    @Tool(name = "create_task", description = "Create a task in BACKLOG (not Manual). dueDate is optional: yyyy-MM-dd or ISO-8601 instant.")
+    @Tool(name = "create_task", description = "Create a task in BACKLOG in the workspace with the given code (e.g. TEAM); "
+            + "the task gets a key like TEAM-7. If manual is omitted, the workspace default is used (a Manual task cannot be "
+            + "worked on by agents, but you may change manual of tasks you created with update_task). "
+            + "dueDate is optional: yyyy-MM-dd or ISO-8601 instant.")
     public TaskResponseDto createTask(
+            @ToolParam(description = "Workspace code, e.g. TEAM") String workspaceCode,
             @ToolParam(description = "Task title, up to 200 characters") String title,
             @ToolParam(description = "What has to be done", required = false) String description,
-            @ToolParam(description = "Optional deadline, yyyy-MM-dd", required = false) String dueDate) {
+            @ToolParam(description = "Optional deadline, yyyy-MM-dd", required = false) String dueDate,
+            @ToolParam(description = "Optional Manual flag; default is the workspace setting", required = false) Boolean manual) {
         TaskEntity task = TaskEntity.builder()
-                .title(title).description(description).dueDate(ParseUtils.parseDueDate(dueDate)).build();
-        return await(boardService.createTask(task, ActorType.AGENT).map(taskMapper::entityToResponseDto));
+                .title(title).description(description).dueDate(ParseUtils.parseDueDate(dueDate)).manual(manual).build();
+        return await(boardService.createTaskInWorkspace(workspaceCode, task, ActorType.AGENT).map(taskMapper::entityToResponseDto));
     }
 
     @Tool(name = "update_task", description = "Update title, description or deadline of a task (not allowed for Manual tasks). "
-            + "Only provided parameters are changed.")
+            + "Only provided parameters are changed. The manual flag can be changed only on tasks created by an agent "
+            + "(create_task); on other tasks it fails.")
     public TaskResponseDto updateTask(
-            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "New title", required = false) String title,
             @ToolParam(description = "New description", required = false) String description,
-            @ToolParam(description = "New deadline, yyyy-MM-dd", required = false) String dueDate) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
-        return await(boardService.getTaskForAgent(id).then(boardService.patchTask(id, title, description, ParseUtils.parseDueDate(dueDate)))
+            @ToolParam(description = "New deadline, yyyy-MM-dd", required = false) String dueDate,
+            @ToolParam(description = "New Manual flag (only for tasks created by an agent)", required = false) Boolean manual) {
+        UUID id = resolveId(taskId);
+        return await(boardService.updateTaskByAgent(id, title, description, ParseUtils.parseDueDate(dueDate), manual)
                 .map(taskMapper::entityToResponseDto));
     }
 
@@ -109,9 +118,9 @@ public class TaskMcpTools {
             + "in the task card section 'Solution'. Replaces the previous text; empty text clears it. "
             + "Not allowed for Manual tasks.")
     public TaskResponseDto setSolution(
-            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Solution text in Markdown") String markdown) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        UUID id = resolveId(taskId);
         return await(boardService.getTaskForAgent(id).then(boardService.setSolution(id, markdown))
                 .map(taskMapper::entityToResponseDto));
     }
@@ -119,10 +128,10 @@ public class TaskMcpTools {
     @Tool(name = "add_link", description = "Attach a link to a web resource (http/https) to the task as an artifact. "
             + "Not allowed for Manual tasks.")
     public TaskArtifactResponseDto addLink(
-            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Absolute http or https URL") String url,
             @ToolParam(description = "Link title, defaults to the URL", required = false) String name) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        UUID id = resolveId(taskId);
         return await(boardService.getTaskForAgent(id).then(boardService.addLinkArtifact(id, url, name))
                 .map(artifactMapper::entityToResponseDto));
     }
@@ -132,11 +141,11 @@ public class TaskMcpTools {
             + "webp, svg and similar; up to 10 MB. Pass text files with encoding 'text' (default) and binary "
             + "files as base64. Not allowed for Manual tasks.")
     public TaskArtifactResponseDto addArtifact(
-            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "File name with extension, e.g. report.md") String fileName,
             @ToolParam(description = "File content: plain text or base64") String content,
             @ToolParam(description = "'text' (default) or 'base64'", required = false) String encoding) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        UUID id = resolveId(taskId);
         byte[] data = ParseUtils.decodeContent(content, encoding);
         return await(boardService.getTaskForAgent(id)
                 .then(boardService.addFileArtifact(id, fileName, null, data))
@@ -147,9 +156,9 @@ public class TaskMcpTools {
             + "Agents can NOT move a task to DONE (the call fails): only a human does that, move the finished task to CHECKING. "
             + "Skipping stages is allowed. Do not move Manual tasks. ask_question moves the task to REVISION by itself.")
     public TaskResponseDto moveTask(
-            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Target status") String status) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        UUID id = resolveId(taskId);
         TaskStatus parsed = ParseUtils.parseStatus(status);
         return await(boardService.getTaskForAgent(id).then(boardService.changeStatus(id, parsed, ActorType.AGENT)).map(taskMapper::entityToResponseDto));
     }
@@ -157,9 +166,9 @@ public class TaskMcpTools {
     @Tool(name = "ask_question", description = "Record a question of the agent to the human and move the task to REVISION. Returns questionId."
             + QUESTION_FLOW)
     public AskQuestionResult askQuestion(
-            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Question text, the same as asked in the console") String text) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        UUID id = resolveId(taskId);
         TaskQuestionEntity question = TaskQuestionEntity.builder().text(text).build();
         TaskQuestionResponseDto dto = await(boardService.getTaskForAgent(id).then(boardService.addQuestion(id, question))
                 .map(questionMapper::entityToResponseDto));
@@ -169,10 +178,10 @@ public class TaskMcpTools {
     @Tool(name = "record_answer", description = "Record the human's answer received in the console for a previously "
             + "recorded question." + QUESTION_FLOW)
     public TaskQuestionResponseDto recordAnswer(
-            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Question UUID returned by ask_question") String questionId,
             @ToolParam(description = "Answer text of the human") String answer) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        UUID id = resolveId(taskId);
         UUID qid = ParseUtils.parseUuid(questionId, "questionId");
         return await(boardService.getTaskForAgent(id).then(boardService.setAnswer(id, qid, answer)).map(questionMapper::entityToResponseDto));
     }
@@ -181,11 +190,11 @@ public class TaskMcpTools {
             + "Returns answered=true with the answer, or answered=false after the timeout - then call it again."
             + QUESTION_FLOW)
     public WaitAnswerResult waitForAnswer(
-            @ToolParam(description = "Task UUID") String taskId,
+            @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Question UUID returned by ask_question") String questionId,
             @ToolParam(description = "Max seconds to wait, 1-" + MAX_WAIT_SECONDS + ", default 30", required = false)
             Integer timeoutSeconds) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+        UUID id = resolveId(taskId);
         UUID qid = ParseUtils.parseUuid(questionId, "questionId");
         int seconds = Math.max(1, Math.min(timeoutSeconds == null ? DEFAULT_WAIT_SECONDS : timeoutSeconds, MAX_WAIT_SECONDS));
         TaskQuestionResponseDto answered = boardService.awaitAnswer(id, qid, Duration.ofSeconds(seconds))
@@ -194,9 +203,15 @@ public class TaskMcpTools {
     }
 
     @Tool(name = "get_unanswered_questions", description = "List questions of a task that have no answer yet.")
-    public List<TaskQuestionResponseDto> getUnansweredQuestions(@ToolParam(description = "Task UUID") String taskId) {
-        UUID id = ParseUtils.parseUuid(taskId, "taskId");
+    public List<TaskQuestionResponseDto> getUnansweredQuestions(@ToolParam(description = "Task UUID or key like TEAM-1") String taskId) {
+        UUID id = resolveId(taskId);
         return awaitList(boardService.getUnansweredQuestions(id).map(questionMapper::entityToResponseDto));
+    }
+
+    private UUID resolveId(String taskIdOrKey) {
+        return ParseUtils.isUuid(taskIdOrKey)
+                ? UUID.fromString(taskIdOrKey.trim())
+                : await(boardService.resolveTaskId(taskIdOrKey));
     }
 
     private <T> T await(Mono<T> mono) {

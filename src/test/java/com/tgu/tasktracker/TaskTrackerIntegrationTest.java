@@ -121,7 +121,7 @@ class TaskTrackerIntegrationTest {
     @Test
     @DisplayName("ask_question (авто-REVISION) -> wait_for_answer -> record_answer через MCP-инструменты")
     void testAgentScenario() {
-        TaskResponseDto task = mcpTools.createTask("Интеграция", "Описание", "2026-11-01");
+        TaskResponseDto task = mcpTools.createTask("TASK", "Интеграция", "Описание", "2026-11-01", null);
         assertEquals(TaskStatus.BACKLOG, task.getStatus());
         assertEquals(TaskIconType.DEFAULT, task.getIconType());
         assertEquals(Instant.parse("2026-11-01T00:00:00Z"), task.getDueDate());
@@ -136,7 +136,7 @@ class TaskTrackerIntegrationTest {
         assertTrue(afterAsk.getLastModifyTime().compareTo(task.getLastModifyTime()) >= 0);
 
         assertEquals(TaskStatus.REVISION, mcpTools.getTask(taskId).getStatus());
-        List<TaskResponseDto> revision = mcpTools.listTasks("REVISION");
+        List<TaskResponseDto> revision = mcpTools.listTasks("REVISION", null);
         assertTrue(revision.stream().anyMatch(t -> t.getId().equals(task.getId())));
         assertEquals(1, mcpTools.getUnansweredQuestions(taskId).size());
 

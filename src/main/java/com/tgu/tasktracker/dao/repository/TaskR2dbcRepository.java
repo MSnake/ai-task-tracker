@@ -32,6 +32,10 @@ public interface TaskR2dbcRepository extends R2dbcRepository<TaskEntity, UUID> {
     @Query("select " + LIGHT_COLUMNS + ", t.solution from task t join workspace w on w.id = t.workspace_id where t.id = :id")
     Mono<TaskEntity> findLightById(UUID id);
 
+    /** Идентификатор задачи по коду области и номеру (ключ {@code TEAM-1}). */
+    @Query("select t.id from task t join workspace w on w.id = t.workspace_id where w.code = :code and t.number = :number")
+    Mono<UUID> findIdByKey(String code, long number);
+
     /** Полная задача, включая данные иконки, с кодом рабочей области. */
     @Query("select t.*, w.code as workspace_code from task t join workspace w on w.id = t.workspace_id where t.id = :id")
     Mono<TaskEntity> findFullById(UUID id);

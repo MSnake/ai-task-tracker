@@ -234,6 +234,139 @@ class TaskBoardServiceTest {
     }
 
     @Nested
+    @DisplayName("Операции агента: область по коду, Manual, ключи")
+    class AgentOperations {
+
+        @Test
+        @DisplayName("Создание в области по коду (регистр не важен)")
+        void testCreateInWorkspace() {
+            when(workspaceService.getByCode("team")).thenReturn(Mono.just(createTestWorkspace(false)));
+
+            StepVerifier.create(service.createTaskInWorkspace("team", TaskEntity.builder().title("Новая").build(), ActorType.AGENT))
+                    .expectNextMatches(t -> WORKSPACE_ID.equals(t.getWorkspaceId()) && Boolean.TRUE.equals(t.getCreatedByAgent()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Неизвестный код области — NotFoundException")
+        void testCreateUnknownWorkspace() {
+            when(workspaceService.getByCode("NOPE")).thenReturn(Mono.error(
+                    new NotFoundException("Workspace not found", "Рабочая область не найдена")));
+
+            StepVerifier.create(service.createTaskInWorkspace("NOPE", TaskEntity.builder().title("Новая").build(), ActorType.AGENT))
+                    .expectError(NotFoundException.class).verify();
+            verify(taskService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Агент меняет Manual у созданной им задачи")
+        void testChangeManualOwn() {
+            TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
+            existing.setCreatedByAgent(true);
+            existing.setManual(true);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.changeManualByAgent(TASK_ID, false))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getManual()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Перевод своей задачи в Manual сбрасывает агента и модель")
+        void testChangeManualToTrueClearsAgent() {
+            TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
+            existing.setCreatedByAgent(true);
+            existing.setManual(false);
+            existing.setAgent("codex");
+            existing.setAgentModel("gpt-5");
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.changeManualByAgent(TASK_ID, true))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()) && t.getAgent() == null && t.getAgentModel() == null)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Manual чужой (созданной человеком) задачи агент менять не может")
+        void testChangeManualForeign() {
+            TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
+            existing.setManual(true);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.changeManualByAgent(TASK_ID, false))
+                    .expectError(ImpossibleOperationException.class).verify();
+            verify(taskService, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("update_task без manual: Manual-задачу менять нельзя")
+        void testUpdateManualTaskDenied() {
+            TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
+            existing.setManual(true);
+            when(taskService.getLightById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.updateTaskByAgent(TASK_ID, "Новое", null, null, null))
+                    .expectError(ImpossibleOperationException.class).verify();
+        }
+
+        @Test
+        @DisplayName("update_task: снять Manual у своей задачи и сразу изменить заголовок")
+        void testUpdateUnmarkAndPatch() {
+            TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
+            existing.setCreatedByAgent(true);
+            existing.setManual(true);
+            when(taskService.getById(TASK_ID)).thenAnswer(inv -> Mono.just(existing));
+            when(taskService.getLightById(TASK_ID)).thenAnswer(inv -> Mono.just(existing));
+
+            StepVerifier.create(service.updateTaskByAgent(TASK_ID, "Новое", null, null, false))
+                    .expectNextMatches(t -> "Новое".equals(t.getTitle()) && Boolean.FALSE.equals(t.getManual()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("update_task: только manual — без правки полей")
+        void testUpdateOnlyManual() {
+            TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
+            existing.setCreatedByAgent(true);
+            existing.setManual(false);
+            when(taskService.getById(TASK_ID)).thenAnswer(inv -> Mono.just(existing));
+            when(taskService.getLightById(TASK_ID)).thenAnswer(inv -> Mono.just(existing));
+
+            StepVerifier.create(service.updateTaskByAgent(TASK_ID, null, null, null, true))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Список по коду области возвращает только её задачи; неизвестный код — NotFoundException")
+        void testListByWorkspace() {
+            TaskEntity own = createTestTask(TaskStatus.BACKLOG);
+            TaskEntity foreign = createTestTask(TaskStatus.BACKLOG);
+            foreign.setId(UUID.randomUUID());
+            foreign.setWorkspaceId(UUID.randomUUID());
+            when(workspaceService.getByCode("TEAM")).thenReturn(Mono.just(createTestWorkspace(false)));
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(own, foreign));
+            when(questionService.countByTask()).thenReturn(Flux.empty());
+
+            StepVerifier.create(service.listTasks(null, "TEAM"))
+                    .expectNextMatches(summary -> summary.task().getId().equals(TASK_ID))
+                    .verifyComplete();
+
+            when(workspaceService.getByCode("NOPE")).thenReturn(Mono.error(
+                    new NotFoundException("Workspace not found", "Рабочая область не найдена")));
+            StepVerifier.create(service.listTasks(null, "NOPE")).expectError(NotFoundException.class).verify();
+        }
+
+        @Test
+        @DisplayName("Ключ разрешается в UUID через сервис задач")
+        void testResolveTaskId() {
+            when(taskService.resolveId("TEAM-1")).thenReturn(Mono.just(TASK_ID));
+
+            StepVerifier.create(service.resolveTaskId("TEAM-1")).expectNext(TASK_ID).verifyComplete();
+        }
+    }
+
+    @Nested
     @DisplayName("Список и карточка")
     class Read {
 

@@ -23,6 +23,16 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ParseUtils {
 
+    private static final java.util.regex.Pattern UUID_PATTERN = java.util.regex.Pattern.compile(
+            "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+
+    /**
+     * Похоже ли значение на UUID (после обрезки пробелов).
+     */
+    public static boolean isUuid(String value) {
+        return value != null && UUID_PATTERN.matcher(value.trim()).matches();
+    }
+
     /**
      * Разбирает UUID; при ошибке — {@link ValidationException}.
      */

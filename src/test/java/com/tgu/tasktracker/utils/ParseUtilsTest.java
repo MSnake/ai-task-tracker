@@ -36,6 +36,14 @@ class ParseUtilsTest {
     }
 
     @Test
+    void testIsUuid() {
+        org.junit.jupiter.api.Assertions.assertTrue(ParseUtils.isUuid(" 11111111-1111-1111-1111-111111111111 "));
+        org.junit.jupiter.api.Assertions.assertFalse(ParseUtils.isUuid("TEAM-1"));
+        org.junit.jupiter.api.Assertions.assertFalse(ParseUtils.isUuid("abc"));
+        org.junit.jupiter.api.Assertions.assertFalse(ParseUtils.isUuid(null));
+    }
+
+    @Test
     void testDecodeContent() {
         org.junit.jupiter.api.Assertions.assertArrayEquals(new byte[]{1, 2, 3}, ParseUtils.decodeContent("AQ ID\n", "base64"));
         org.junit.jupiter.api.Assertions.assertArrayEquals("Привет".getBytes(java.nio.charset.StandardCharsets.UTF_8),
