@@ -21,7 +21,7 @@ function renderApp(fetchMock: ReturnType<typeof vi.fn>) {
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 
-const RUN_ALL = 'Запустить агента для задач без метки Manual';
+const RUN_ALL = 'Запустить агентов для всех задач';
 
 describe('App', () => {
   it('не показывает заголовок страницы, кнопка «Добавить задачу» стоит первой слева', () => {

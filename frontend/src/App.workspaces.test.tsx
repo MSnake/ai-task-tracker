@@ -19,11 +19,14 @@ const tasks = [
   makeTask({ id: 't2', title: 'Задача CVSI', key: 'TEAMCVSI-1', workspaceId: 'w2', workspaceCode: 'TEAMCVSI' }),
 ];
 
+const batch = { runs: [], eligible: 8, started: 3, failed: 0, skippedByLimit: 0 };
+
 function renderApp(url = '/') {
   window.history.replaceState(null, '', url);
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((requestUrl: string) => {
+  const fetchMock = vi.fn((requestUrl: string, init?: RequestInit) => {
+      if (requestUrl.startsWith('/api/v1/agent/run') && init?.method === 'POST') {
+        return json(batch);
+      }
       if (requestUrl.startsWith('/api/v1/workspace')) {
         return json(workspaces);
       }
@@ -31,8 +34,8 @@ function renderApp(url = '/') {
         return json(tasks);
       }
       return json([]);
-    }),
-  );
+  });
+  vi.stubGlobal('fetch', fetchMock);
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ToastProvider>
@@ -40,6 +43,7 @@ function renderApp(url = '/') {
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return fetchMock;
 }
 
 afterEach(() => window.history.replaceState(null, '', '/'));
@@ -102,5 +106,39 @@ describe('App: рабочие области', () => {
     await user.click(screen.getByRole('button', { name: 'Вернуться к доске' }));
 
     expect(await screen.findByRole('button', { name: 'Добавить задачу' })).toBeInTheDocument();
+  });
+
+  describe('кнопка запуска агентов в шапке', () => {
+    it('на доске области запускает агентов только по её задачам', async () => {
+      const fetchMock = renderApp('/?workspace=TEAMCVSI');
+
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Запустить агентов для задач области TEAMCVSI' }));
+
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith('/api/v1/agent/run?workspaceCode=TEAMCVSI', { method: 'POST' }),
+      );
+      expect(await screen.findByText('Запущено агентов: 3 из 8')).toBeInTheDocument();
+    });
+
+    it('на «Все задачи» запускает агентов по всем областям', async () => {
+      const fetchMock = renderApp('/?workspace=all');
+
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Запустить агентов для всех задач' }));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/agent/run', { method: 'POST' }));
+    });
+
+    it('при переключении области подпись и адрес запуска меняются', async () => {
+      const fetchMock = renderApp('/');
+      const user = userEvent.setup();
+
+      expect(await screen.findByRole('button', { name: 'Запустить агентов для задач области TEAM' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /TEAMCVSI/ }));
+      await user.click(await screen.findByRole('button', { name: 'Запустить агентов для задач области TEAMCVSI' }));
+
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith('/api/v1/agent/run?workspaceCode=TEAMCVSI', { method: 'POST' }),
+      );
+    });
   });
 });

@@ -87,9 +87,9 @@ export function App() {
               Добавить задачу
             </button>
             <AgentRunButton
-              label="Запустить агента для задач без метки Manual"
+              label={selected === ALL_WORKSPACES ? 'Запустить агентов для всех задач' : `Запустить агентов для задач области ${selected}`}
               busy={runAgents.isPending}
-              onRun={() => runAgents.mutate(undefined)}
+              onRun={() => runAgents.mutate(selected === ALL_WORKSPACES ? undefined : selected)}
             />
             <AgentRunsButton activeCount={activeRuns} onClick={() => setView('runs')} />
             <h2 className="app__title">{current?.name ?? 'Все задачи'}</h2>
