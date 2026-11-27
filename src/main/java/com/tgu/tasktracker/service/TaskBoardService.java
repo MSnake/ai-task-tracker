@@ -24,6 +24,7 @@ import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapper;
+import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
 import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
@@ -65,6 +66,8 @@ public class TaskBoardService {
     private final TaskQuestionEntityService questionService;
     private final TaskArtifactEntityService artifactService;
     private final WorkspaceEntityService workspaceService;
+    private final TaskDirectoryService directoryService;
+    private final AgentRunEntityService agentRunService;
     private final ArtifactValidator artifactValidator;
     private final AppProperties properties;
     private final TaskEntityMapper taskMapper;
@@ -269,8 +272,38 @@ public class TaskBoardService {
         return taskService.getById(taskId).flatMap(task -> {
             task.setStatus(status);
             return taskService.update(task);
-        }).doOnSuccess(saved -> log.info("Задача {} переведена в статус {}", taskId, status))
+        }).flatMap(saved -> status == TaskStatus.DONE
+                        ? removeDirectoryIfIdle(saved).thenReturn(saved)
+                        : Mono.just(saved))
+                .doOnSuccess(saved -> log.info("Задача {} переведена в статус {}", taskId, status))
                 .doOnError(e -> log.error("Не удалось сменить статус задачи {}: {}", taskId, e.getMessage()));
+    }
+
+    private Mono<Boolean> hasActiveRun(UUID taskId) {
+        return agentRunService.search(taskId, null, true).hasElements();
+    }
+
+    /**
+     * Удаляет каталог задачи, если у неё нет активного запуска агента; сбой очистки логируется и не прерывает операцию.
+     */
+    private Mono<Void> removeDirectoryIfIdle(TaskEntity task) {
+        return hasActiveRun(task.getId()).flatMap(active -> {
+            if (active) {
+                log.warn("У задачи {} есть активный запуск агента: каталог не удаляется", task.getId());
+                return Mono.<Void>empty();
+            }
+            return removeDirectory(task);
+        }).onErrorResume(e -> {
+            log.warn("Не удалось проверить запуски задачи {} перед очисткой каталога: {}", task.getId(), e.getMessage());
+            return Mono.empty();
+        });
+    }
+
+    private Mono<Void> removeDirectory(TaskEntity task) {
+        return directoryService.remove(task).onErrorResume(e -> {
+            log.warn("Не удалось удалить каталог задачи {}: {}", task.getId(), e.getMessage());
+            return Mono.empty();
+        });
     }
 
     /**
@@ -279,7 +312,8 @@ public class TaskBoardService {
     @Transactional
     public Mono<Void> deleteTask(UUID taskId) {
         return taskService.getLightById(taskId)
-                .flatMap(task -> taskService.deleteById(taskId))
+                .flatMap(task -> hasActiveRun(taskId).flatMap(active -> taskService.deleteById(taskId)
+                        .then(active ? Mono.<Void>empty() : removeDirectory(task))))
                 .doOnSuccess(v -> log.info("Удалена задача {}", taskId))
                 .doOnError(e -> log.error("Не удалось удалить задачу {}: {}", taskId, e.getMessage()));
     }

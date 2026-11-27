@@ -29,6 +29,8 @@ import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
+import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
@@ -71,6 +73,12 @@ class TaskBoardServiceTest {
     @MockitoBean
     private WorkspaceEntityService workspaceService;
 
+    @MockitoBean
+    private TaskDirectoryService directoryService;
+
+    @MockitoBean
+    private AgentRunEntityService agentRunService;
+
     @BeforeEach
     void setUp() {
         when(taskService.update(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
@@ -82,6 +90,8 @@ class TaskBoardServiceTest {
         when(artifactService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(false)));
         when(workspaceService.allocateNumber(WORKSPACE_ID)).thenReturn(Mono.just(7L));
+        when(agentRunService.search(any(), any(), any())).thenReturn(Flux.empty());
+        when(directoryService.remove(any())).thenReturn(Mono.empty());
     }
 
     /** Создание задачи человеком в области {@code TEAM}, если область не указана. */
@@ -363,6 +373,99 @@ class TaskBoardServiceTest {
             when(taskService.resolveId("TEAM-1")).thenReturn(Mono.just(TASK_ID));
 
             StepVerifier.create(service.resolveTaskId("TEAM-1")).expectNext(TASK_ID).verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Очистка каталога задачи")
+    class DirectoryCleanup {
+
+        private TaskEntity existing(TaskStatus status) {
+            TaskEntity task = createTestTask(status);
+            when(taskService.getById(TASK_ID)).thenAnswer(inv -> Mono.just(task));
+            when(taskService.getLightById(TASK_ID)).thenAnswer(inv -> Mono.just(task));
+            when(taskService.deleteById(TASK_ID)).thenReturn(Mono.empty());
+            return task;
+        }
+
+        @Test
+        @DisplayName("Перевод в DONE без активного запуска удаляет каталог")
+        void testDone() {
+            existing(TaskStatus.CHECKING);
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.HUMAN))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.DONE).verifyComplete();
+
+            verify(directoryService).remove(any(TaskEntity.class));
+        }
+
+        @Test
+        @DisplayName("Перевод в DONE при активном запуске каталог не трогает")
+        void testDoneWithActiveRun() {
+            existing(TaskStatus.CHECKING);
+            when(agentRunService.search(TASK_ID, null, true)).thenReturn(Flux.just(AgentRunEntity.builder().taskId(TASK_ID).build()));
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.HUMAN))
+                    .expectNextCount(1).verifyComplete();
+
+            verify(directoryService, never()).remove(any());
+        }
+
+        @Test
+        @DisplayName("Другие статусы каталог не трогают")
+        void testOtherStatus() {
+            existing(TaskStatus.BACKLOG);
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.CHECKING, ActorType.HUMAN))
+                    .expectNextCount(1).verifyComplete();
+
+            verify(directoryService, never()).remove(any());
+        }
+
+        @Test
+        @DisplayName("Агент не может перевести в DONE — каталог не трогается")
+        void testAgentDone() {
+            existing(TaskStatus.CHECKING);
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.AGENT))
+                    .expectError(ImpossibleOperationException.class).verify();
+
+            verify(directoryService, never()).remove(any());
+        }
+
+        @Test
+        @DisplayName("Сбой очистки не меняет результат смены статуса")
+        void testCleanupFailure() {
+            existing(TaskStatus.CHECKING);
+            when(directoryService.remove(any())).thenReturn(Mono.error(new IllegalStateException("disk")));
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.HUMAN))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.DONE).verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Удаление задачи удаляет каталог; без каталога операция успешна")
+        void testDelete() {
+            existing(TaskStatus.BACKLOG);
+
+            StepVerifier.create(service.deleteTask(TASK_ID)).verifyComplete();
+
+            verify(taskService).deleteById(TASK_ID);
+            verify(directoryService).remove(any(TaskEntity.class));
+        }
+
+        @Test
+        @DisplayName("Удаление задачи с активным запуском каталог не трогает, сбой очистки не мешает")
+        void testDeleteWithActiveRunOrFailure() {
+            existing(TaskStatus.IN_PROGRESS);
+            when(agentRunService.search(TASK_ID, null, true)).thenReturn(Flux.just(AgentRunEntity.builder().taskId(TASK_ID).build()));
+
+            StepVerifier.create(service.deleteTask(TASK_ID)).verifyComplete();
+            verify(directoryService, never()).remove(any());
+
+            when(agentRunService.search(TASK_ID, null, true)).thenReturn(Flux.empty());
+            when(directoryService.remove(any())).thenReturn(Mono.error(new IllegalStateException("disk")));
+            StepVerifier.create(service.deleteTask(TASK_ID)).verifyComplete();
         }
     }
 
