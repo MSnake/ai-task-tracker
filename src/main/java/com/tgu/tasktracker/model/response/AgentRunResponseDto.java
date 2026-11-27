@@ -30,6 +30,9 @@ public class AgentRunResponseDto implements ResponseEntity {
     @Schema(description = "Задача, для которой запущен агент; пусто — запуск по всем задачам без метки Manual")
     private UUID taskId;
 
+    @Schema(description = "Каталог задачи, в котором работает агент", example = "workspaces/TEAM/TEAM-1")
+    private String directoryPath;
+
     @Schema(description = "Название задачи; заполняется в списке запусков", accessMode = Schema.AccessMode.READ_ONLY)
     private String taskTitle;
 

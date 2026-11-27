@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -46,6 +48,8 @@ class AgentLaunchServiceTest {
     private final AgentProcessStarter starter = mock(AgentProcessStarter.class);
     private final AgentRunEntityService runService = mock(AgentRunEntityService.class);
     private final AgentProcessRegistry registry = mock(AgentProcessRegistry.class);
+    private final TaskDirectoryService directoryService = mock(TaskDirectoryService.class);
+    private static final Path DIR = Path.of("workspaces", "TEAM", "TEAM-1");
     private final Process process = mock(Process.class);
     private final CompletableFuture<Process> exit = new CompletableFuture<>();
     private AgentLaunchService service;
@@ -58,7 +62,7 @@ class AgentLaunchServiceTest {
         properties.getAgent().setProfiles(List.of(pi, codex));
         when(starter.isAvailable(any())).thenReturn(true);
         properties.setInstanceId(INSTANCE_ID);
-        service = new AgentLaunchService(properties, boardService, starter, runService, registry);
+        service = new AgentLaunchService(properties, boardService, starter, runService, registry, directoryService);
         when(runService.register(any(AgentRunEntity.class))).thenAnswer(invocation -> {
             AgentRunEntity run = invocation.getArgument(0);
             run.setId(RUN_ID);
@@ -71,6 +75,22 @@ class AgentLaunchServiceTest {
         when(process.isAlive()).thenReturn(true);
         when(starter.start(any(), any(), any())).thenReturn(process);
         when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+        when(directoryService.pathFor(any())).thenReturn(DIR);
+        when(directoryService.prepare(any())).thenReturn(Mono.just(DIR));
+        when(directoryService.afterRun(any())).thenReturn(Mono.empty());
+        when(runService.findActive()).thenReturn(Flux.empty());
+        when(boardService.listAgentCandidates(any())).thenReturn(Flux.empty());
+    }
+
+    private TaskEntity candidate(int number) {
+        TaskEntity task = createTestTask(TaskStatus.BACKLOG);
+        task.setId(UUID.randomUUID());
+        task.setNumber((long) number);
+        return task;
+    }
+
+    private AgentRunEntity activeRun(UUID taskId) {
+        return AgentRunEntity.builder().taskId(taskId).agentId("pi").active(true).status(AgentRunStatus.RUNNING).build();
     }
 
     @Test
@@ -100,14 +120,6 @@ class AgentLaunchServiceTest {
         assertTrue(run.getLogFile().startsWith("logs/agent/agent-" + TASK_ID));
         verify(runService).updatePid(RUN_ID, 4242L);
         verify(registry).register(RUN_ID, process);
-    }
-
-    @Test
-    @DisplayName("Запуск для всех задач без идентификатора задачи")
-    void testRunForAll() {
-        StepVerifier.create(service.runForAll())
-                .expectNextMatches(run -> run.getTaskId() == null && run.getPid() == 4242L)
-                .verifyComplete();
     }
 
     @Test
@@ -194,7 +206,7 @@ class AgentLaunchServiceTest {
 
         StepVerifier.create(service.listAvailable()).expectNext(List.of()).verifyComplete();
         StepVerifier.create(service.defaultAgentId()).verifyComplete();
-        StepVerifier.create(service.runForAll()).expectError(ImpossibleOperationException.class).verify();
+        StepVerifier.create(service.runForTask(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
     }
 
     @Test
@@ -202,7 +214,7 @@ class AgentLaunchServiceTest {
     void testDisabled() {
         properties.getAgent().setEnabled(false);
 
-        StepVerifier.create(service.runForAll()).expectError(ImpossibleOperationException.class).verify();
+        StepVerifier.create(service.runForTask(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
     }
 
     @Test
@@ -210,7 +222,7 @@ class AgentLaunchServiceTest {
     void testStartFailure() throws IOException {
         when(starter.start(any(), any(), any())).thenThrow(new IOException("not found"));
 
-        StepVerifier.create(service.runForAll())
+        StepVerifier.create(service.runForTask(TASK_ID))
                 .expectErrorMatches(e -> e instanceof ImpossibleOperationException i
                         && i.getUserMessage().startsWith("Не удалось запустить агента"))
                 .verify();
@@ -236,7 +248,7 @@ class AgentLaunchServiceTest {
         when(process.exitValue()).thenReturn(3);
         exit.complete(process);
 
-        StepVerifier.create(service.runForAll()).expectNextCount(1).verifyComplete();
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
 
         verify(runService).finishIfActive(RUN_ID, AgentRunStatus.FAILED, 3, null);
         verify(registry).remove(RUN_ID);
@@ -320,17 +332,6 @@ class AgentLaunchServiceTest {
     }
 
     @Test
-    @DisplayName("Запуск для всех задач идёт без выбора модели")
-    @SuppressWarnings("unchecked")
-    void testRunForAllWithoutModel() throws IOException {
-        StepVerifier.create(service.runForAll()).expectNextCount(1).verifyComplete();
-
-        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
-        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
-        assertTrue(!command.getValue().contains("--model"));
-    }
-
-    @Test
     @DisplayName("Модель не выбрана, но у агента задана модель по умолчанию в конфигурации -> она передаётся явно")
     @SuppressWarnings("unchecked")
     void testConfiguredDefaultModel() throws IOException {
@@ -340,10 +341,9 @@ class AgentLaunchServiceTest {
         when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
 
         StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
-        StepVerifier.create(service.runForAll()).expectNextCount(1).verifyComplete();
 
         ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
-        verify(starter, times(2)).start(command.capture(), any(Path.class), any(Path.class));
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
         command.getAllValues().forEach(value -> assertEquals(List.of("pi", "-p", "--model", "cfg/default"), value.subList(0, 4)));
     }
 
@@ -362,5 +362,172 @@ class AgentLaunchServiceTest {
         ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
         verify(starter).start(command.capture(), any(Path.class), any(Path.class));
         assertEquals("task/model", command.getValue().get(3));
+    }
+
+    @Test
+    @DisplayName("Агент запускается в каталоге задачи, путь пишется в agent_run, в задание подставлен ключ")
+    @SuppressWarnings("unchecked")
+    void testRunsInTaskDirectory() throws IOException {
+        StepVerifier.create(service.runForTask(TASK_ID))
+                .expectNextMatches(run -> DIR.toString().equals(run.getDirectoryPath()))
+                .verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), eq(DIR), any(Path.class));
+        assertTrue(command.getValue().get(2).contains("TEAM-1"));
+        ArgumentCaptor<AgentRunEntity> registered = ArgumentCaptor.forClass(AgentRunEntity.class);
+        verify(runService).register(registered.capture());
+        assertEquals(DIR.toString(), registered.getValue().getDirectoryPath());
+    }
+
+    @Test
+    @DisplayName("Не удалось подготовить каталог -> запуск FAILED, процесс не стартует")
+    void testPrepareFails() throws IOException {
+        when(directoryService.prepare(any())).thenReturn(Mono.error(
+                new ImpossibleOperationException("hook failed", "Не удалось подготовить каталог задачи TEAM-1")));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
+
+        verify(runService).finishIfActive(eq(RUN_ID), eq(AgentRunStatus.FAILED), isNull(), anyString());
+        verify(starter, never()).start(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("После завершения процесса выполняется after_run; его сбой не меняет статус SUCCESS")
+    void testAfterRun() {
+        when(process.exitValue()).thenReturn(0);
+        when(directoryService.afterRun(any())).thenReturn(Mono.error(new IllegalStateException("boom")));
+        exit.complete(process);
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        verify(runService).finishIfActive(RUN_ID, AgentRunStatus.SUCCESS, 0, null);
+        verify(directoryService).afterRun(any(TaskEntity.class));
+    }
+
+    @Test
+    @DisplayName("Пакетный запуск: берутся только подходящие задачи без активного запуска, по порядку")
+    void testBatch() throws IOException {
+        TaskEntity first = candidate(1);
+        TaskEntity busy = candidate(2);
+        TaskEntity third = candidate(3);
+        when(boardService.listAgentCandidates("TEAM")).thenReturn(Flux.just(first, busy, third));
+        when(runService.findActive()).thenReturn(Flux.just(activeRun(busy.getId())));
+        when(boardService.getTaskForAgent(first.getId())).thenReturn(Mono.just(first));
+        when(boardService.getTaskForAgent(third.getId())).thenReturn(Mono.just(third));
+
+        StepVerifier.create(service.runBatch("TEAM"))
+                .assertNext(result -> {
+                    assertEquals(2, result.eligible());
+                    assertEquals(2, result.runs().size());
+                    assertEquals(0, result.failed());
+                    assertEquals(0, result.skippedByLimit());
+                    assertEquals(List.of(first.getId(), third.getId()),
+                            result.runs().stream().map(AgentRunEntity::getTaskId).toList());
+                })
+                .verifyComplete();
+        verify(starter, times(2)).start(any(), any(Path.class), any(Path.class));
+    }
+
+    @Test
+    @DisplayName("Пакетный запуск без кода области берёт задачи всех областей")
+    void testBatchAllWorkspaces() {
+        TaskEntity task = candidate(1);
+        when(boardService.listAgentCandidates(null)).thenReturn(Flux.just(task));
+        when(boardService.getTaskForAgent(task.getId())).thenReturn(Mono.just(task));
+
+        StepVerifier.create(service.runBatch(null)).assertNext(result -> assertEquals(1, result.runs().size())).verifyComplete();
+        verify(boardService).listAgentCandidates(null);
+    }
+
+    @Test
+    @DisplayName("Лимит: при 8 активных запусках и лимите 10 запускается 2 агента, остальные — skippedByLimit")
+    void testBatchLimit() {
+        properties.getAgent().setMaxConcurrent(10);
+        List<TaskEntity> candidates = java.util.stream.IntStream.rangeClosed(1, 8).mapToObj(this::candidate).toList();
+        candidates.forEach(task -> when(boardService.getTaskForAgent(task.getId())).thenReturn(Mono.just(task)));
+        when(boardService.listAgentCandidates(null)).thenReturn(Flux.fromIterable(candidates));
+        when(runService.findActive()).thenReturn(Flux.fromIterable(
+                java.util.stream.IntStream.range(0, 8).mapToObj(i -> activeRun(UUID.randomUUID())).toList()));
+
+        StepVerifier.create(service.runBatch(null))
+                .assertNext(result -> {
+                    assertEquals(8, result.eligible());
+                    assertEquals(2, result.runs().size());
+                    assertEquals(6, result.skippedByLimit());
+                    assertEquals(List.of(candidates.get(0).getId(), candidates.get(1).getId()),
+                            result.runs().stream().map(AgentRunEntity::getTaskId).toList());
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Лимит исчерпан: ничего не запускается, все подходящие считаются пропущенными по лимиту")
+    void testBatchLimitReached() throws IOException {
+        properties.getAgent().setMaxConcurrent(2);
+        TaskEntity task = candidate(1);
+        when(boardService.listAgentCandidates(null)).thenReturn(Flux.just(task));
+        when(runService.findActive()).thenReturn(Flux.just(activeRun(UUID.randomUUID()), activeRun(UUID.randomUUID()),
+                activeRun(UUID.randomUUID())));
+
+        StepVerifier.create(service.runBatch(null))
+                .assertNext(result -> {
+                    assertEquals(1, result.eligible());
+                    assertEquals(0, result.runs().size());
+                    assertEquals(1, result.skippedByLimit());
+                })
+                .verifyComplete();
+        verify(starter, never()).start(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Нет подходящих задач -> нули без ошибки")
+    void testBatchNothing() {
+        StepVerifier.create(service.runBatch("TEAM"))
+                .assertNext(result -> {
+                    assertEquals(0, result.eligible());
+                    assertEquals(0, result.runs().size());
+                    assertEquals(0, result.failed());
+                    assertEquals(0, result.skippedByLimit());
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Сбой одной задачи (хук) не прерывает остальные и считается в failed")
+    void testBatchOneFails() {
+        TaskEntity bad = candidate(1);
+        TaskEntity good = candidate(2);
+        when(boardService.listAgentCandidates(null)).thenReturn(Flux.just(bad, good));
+        when(boardService.getTaskForAgent(bad.getId())).thenReturn(Mono.just(bad));
+        when(boardService.getTaskForAgent(good.getId())).thenReturn(Mono.just(good));
+        when(directoryService.prepare(bad)).thenReturn(Mono.error(
+                new ImpossibleOperationException("hook failed", "Не удалось подготовить каталог")));
+
+        StepVerifier.create(service.runBatch(null))
+                .assertNext(result -> {
+                    assertEquals(2, result.eligible());
+                    assertEquals(1, result.failed());
+                    assertEquals(1, result.runs().size());
+                    assertEquals(good.getId(), result.runs().get(0).getTaskId());
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Пакетный запуск при отключённых агентах отклоняется")
+    void testBatchDisabled() {
+        properties.getAgent().setEnabled(false);
+
+        StepVerifier.create(service.runBatch(null)).expectError(ImpossibleOperationException.class).verify();
+    }
+
+    @Test
+    @DisplayName("Неизвестный код области -> NotFoundException из выборки")
+    void testBatchUnknownWorkspace() {
+        when(boardService.listAgentCandidates("NOPE")).thenReturn(Flux.error(
+                new NotFoundException("Workspace not found", "Рабочая область не найдена")));
+
+        StepVerifier.create(service.runBatch("NOPE")).expectError(NotFoundException.class).verify();
     }
 }

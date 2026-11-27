@@ -106,14 +106,13 @@ public class AppProperties {
         /** Размер хвоста лога по умолчанию, КБ. */
         private int logTailKb = 200;
 
-        /** Задание агенту для одной задачи; {taskId} — идентификатор задачи. */
-        private String taskPrompt = "Работай над задачей {taskId} в трекере задач через MCP-сервер task-tracker. "
+        /** Максимум одновременно активных запусков агентов (учитывает все экземпляры backend); действует на пакетный запуск. */
+        private int maxConcurrent = 10;
+
+        /** Задание агенту для одной задачи; {taskKey} — ключ задачи (TEAM-1), {taskId} — её UUID. */
+        private String taskPrompt = "Работай над задачей {taskKey} (UUID {taskId}) в трекере задач через MCP-сервер task-tracker. "
                 + "Сначала вызови get_task, соблюдай docs/agent-guide.md. Если у задачи метка Manual - ничего не делай.";
 
-        /** Задание агенту для всех задач без метки Manual. */
-        private String allPrompt = "Возьми в работу задачи без метки Manual в трекере задач через MCP-сервер "
-                + "task-tracker: вызови list_tasks и обработай задачи в статусах BACKLOG, ANALYSE, IN_PROGRESS, CHECKING "
-                + "по docs/agent-guide.md. Задачи с меткой Manual не трогай.";
     }
 
     /**

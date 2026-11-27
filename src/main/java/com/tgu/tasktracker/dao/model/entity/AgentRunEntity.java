@@ -76,4 +76,8 @@ public class AgentRunEntity extends BaseEntity {
     /** Поле БД - error. */
     @Column("error")
     private String error;
+
+    /** Поле БД - directory_path. Каталог задачи, в котором запущен агент; пусто у запусков без задачи. */
+    @Column("directory_path")
+    private String directoryPath;
 }

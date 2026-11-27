@@ -93,6 +93,8 @@ app:
         before-remove: []
     # при нескольких экземплярах backend каталог журналов должен быть общим (общий том)
     log-dir: logs/agent
+    # максимум одновременно активных запусков агентов (по всем экземплярам); действует на пакетный запуск кнопкой в шапке
+    max-concurrent: 10
     watchdog-interval: PT10S
     idle-timeout: PT30M
     stop-timeout: PT5S

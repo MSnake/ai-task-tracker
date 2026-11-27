@@ -77,15 +77,52 @@ class AgentControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/agent/run запускает агента для всех задач")
-    void testRunAll() {
-        when(launchService.runForAll()).thenReturn(Mono.just(run(false)));
+    @DisplayName("POST /api/v1/agent/run?workspaceCode=TEAM запускает пакет и возвращает итоги")
+    void testRunBatch() {
+        when(launchService.runBatch("TEAM")).thenReturn(Mono.just(
+                new AgentLaunchService.BatchRunResult(List.of(run(true)), 3, 1, 1)));
+
+        client.post().uri("/api/v1/agent/run?workspaceCode=TEAM").exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.eligible").isEqualTo(3)
+                .jsonPath("$.started").isEqualTo(1)
+                .jsonPath("$.failed").isEqualTo(1)
+                .jsonPath("$.skippedByLimit").isEqualTo(1)
+                .jsonPath("$.runs.length()").isEqualTo(1)
+                .jsonPath("$.runs[0].taskId").isEqualTo(TASK_ID.toString())
+                .jsonPath("$.runs[0].id").isEqualTo(RUN_ID.toString());
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/agent/run без параметра передаёт null (все области)")
+    void testRunBatchAll() {
+        when(launchService.runBatch(null)).thenReturn(Mono.just(new AgentLaunchService.BatchRunResult(List.of(), 0, 0, 0)));
 
         client.post().uri("/api/v1/agent/run").exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.eligible").isEqualTo(0).jsonPath("$.runs.length()").isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/agent/run с неизвестным кодом области -> 404")
+    void testRunBatchUnknownWorkspace() {
+        when(launchService.runBatch("NOPE")).thenReturn(Mono.error(
+                new NotFoundException("Workspace not found", "Рабочая область не найдена")));
+
+        client.post().uri("/api/v1/agent/run?workspaceCode=NOPE").exchange().expectStatus().isNotFound();
+    }
+
+    @Test
+    @DisplayName("Запуск задачи возвращает каталог задачи")
+    void testRunTaskDirectory() {
+        AgentRunEntity withDirectory = run(true);
+        withDirectory.setDirectoryPath("workspaces/TEAM/TEAM-1");
+        when(launchService.runForTask(TASK_ID)).thenReturn(Mono.just(withDirectory));
+
+        client.post().uri("/api/v1/task/" + TASK_ID + "/agent/run").exchange()
                 .expectStatus().isAccepted()
-                .expectBody().jsonPath("$.pid").isEqualTo(7).jsonPath("$.taskId").doesNotExist()
-                .jsonPath("$.id").isEqualTo(RUN_ID.toString()).jsonPath("$.status").isEqualTo("RUNNING")
-                .jsonPath("$.active").isEqualTo(true);
+                .expectBody().jsonPath("$.directoryPath").isEqualTo("workspaces/TEAM/TEAM-1");
     }
 
     @Test

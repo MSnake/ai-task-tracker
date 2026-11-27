@@ -3,6 +3,7 @@ package com.tgu.tasktracker.controller;
 import java.util.UUID;
 
 import com.tgu.tasktracker.mapper.entity.AgentRunEntityMapper;
+import com.tgu.tasktracker.model.response.AgentBatchRunResponseDto;
 import com.tgu.tasktracker.model.response.AgentModelResponseDto;
 import com.tgu.tasktracker.model.response.AgentResponseDto;
 import com.tgu.tasktracker.model.response.AgentRunResponseDto;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -56,10 +58,16 @@ public class AgentController {
     }
 
     @PostMapping("/agent/run")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    @Operation(summary = "Запустить агента для всех задач без метки Manual")
-    public Mono<AgentRunResponseDto> runForAll() {
-        return launchService.runForAll().map(runMapper::entityToResponseDto);
+    @Operation(summary = "Пакетный запуск агентов: по агенту на каждую подходящую задачу рабочей области (или всех областей), "
+            + "не больше лимита одновременных запусков")
+    public Mono<AgentBatchRunResponseDto> runBatch(@RequestParam(required = false) String workspaceCode) {
+        return launchService.runBatch(workspaceCode).map(result -> AgentBatchRunResponseDto.builder()
+                .runs(result.runs().stream().map(runMapper::entityToResponseDto).toList())
+                .eligible(result.eligible())
+                .started(result.runs().size())
+                .failed(result.failed())
+                .skippedByLimit(result.skippedByLimit())
+                .build());
     }
 
     @PostMapping("/task/{id}/agent/run")

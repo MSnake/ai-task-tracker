@@ -2,10 +2,12 @@ package com.tgu.tasktracker.service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -51,6 +53,10 @@ import reactor.core.publisher.Mono;
 @Service
 @RequiredArgsConstructor
 public class TaskBoardService {
+
+    /** Статусы, в которых задачу можно отдать агенту при пакетном запуске. */
+    private static final Set<TaskStatus> AGENT_STATUSES = EnumSet.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE,
+            TaskStatus.IN_PROGRESS, TaskStatus.CHECKING);
 
     /** Период опроса БД при ожидании ответа. */
     private static final Duration ANSWER_POLL_INTERVAL = Duration.ofSeconds(2);
@@ -121,6 +127,21 @@ public class TaskBoardService {
                             .map(task -> toSummary(task, counts.get(task.getId())))
                             .collect(Collectors.toList()));
                 }));
+    }
+
+    /**
+     * Задачи, которые можно отдать агенту: не Manual, в статусах {@code BACKLOG}, {@code ANALYSE}, {@code IN_PROGRESS},
+     * {@code CHECKING}; по порядку создания. При непустом коде — только из этой рабочей области (неизвестный код —
+     * {@link NotFoundException}).
+     */
+    public Flux<TaskEntity> listAgentCandidates(String workspaceCode) {
+        Mono<Optional<UUID>> workspaceFilter = StringUtils.hasText(workspaceCode)
+                ? workspaceService.getByCode(workspaceCode).map(workspace -> Optional.of(workspace.getId()))
+                : Mono.just(Optional.<UUID>empty());
+        return workspaceFilter.flatMapMany(workspaceId -> taskService.findAllLight(null)
+                .filter(task -> !Boolean.TRUE.equals(task.getManual()))
+                .filter(task -> AGENT_STATUSES.contains(task.getStatus()))
+                .filter(task -> workspaceId.isEmpty() || workspaceId.get().equals(task.getWorkspaceId())));
     }
 
     /**
