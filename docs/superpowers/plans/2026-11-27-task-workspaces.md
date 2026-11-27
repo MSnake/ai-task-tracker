@@ -290,22 +290,27 @@ Frontend (`frontend/src/`): `api/types.ts`, `api/client.ts`, `hooks.ts`, `test/f
 
 ---
 
-### Task 12: Выбор области при создании задачи и Manual по умолчанию
+### Task 12: Кнопка «Добавить задачу»: область из контекста доски
 
 **Files:**
 - Modify: `components/TaskForm.tsx`, `components/CreateTaskModal.tsx`, `App.tsx`
-- Test: `TaskForm.test.tsx`, `CreateTaskModal` (новый тест рядом)
+- Test: `TaskForm.test.tsx`, `CreateTaskModal.test.tsx` (новый)
 
 **Interfaces:**
-- Consumes: `useWorkspaces`.
-- Produces: `TaskForm` получает `workspaces?: Workspace[]` и `defaultWorkspaceId?: string` (только при создании): обязательный `select` «Рабочая область»; при выборе области чекбокс Manual выставляется по `workspace.manual`, пока пользователь не менял его вручную; `TaskFormValues.workspaceId`. `CreateTaskModal({ onClose, workspaceId? })` — предвыбирает область выбранной доски (на общей — область по умолчанию); при редактировании задачи поле области не показывается.
+- Consumes: `useWorkspaces`, выбранная область из `App.tsx` (Task 10).
+- Produces:
+  - `CreateTaskModal({ onClose, workspace? })`, где `workspace?: Workspace` — область выбранной доски; `undefined` на «Все задачи». Заголовок окна: «Новая задача в TEAM» при `workspace`, иначе «Новая задача».
+  - `TaskForm` получает `workspaces?: Workspace[]` (список для выбора; передаётся только на «Все задачи» при создании), `fixedWorkspace?: Workspace`, `defaultWorkspaceId?: string`. Если задан `fixedWorkspace`, поле области не рендерится и `TaskFormValues.workspaceId = fixedWorkspace.id`; иначе рендерится обязательный `select` «Рабочая область» (на «Все задачи» предвыбрана область с `isDefault`). При редактировании (`task` задан) поле области не показывается.
+  - Чекбокс Manual инициализируется `workspace.manual` выбранной или фиксированной области; при смене области в списке обновляется, пока пользователь не менял чекбокс вручную.
 
-- [ ] **Step 1: Тесты:** без области форма не отправляется; предвыбранная область передаётся в `onSubmit`; выбор области с `manual=true` отмечает Manual, ручная смена чекбокса не перезаписывается следующей сменой области; при редактировании селекта нет.
-- [ ] **Step 2: Запустить** — FAIL. **Step 3: Реализовать.** **Step 4:** `npm test -- --run` — PASS.
-- [ ] **Step 5: Commit** `Select workspace when creating a task`.
+- [ ] **Step 1: Тесты `TaskForm.test.tsx`:** с `fixedWorkspace` нет поля «Рабочая область», `onSubmit` получает `workspaceId` фиксированной области; со списком `workspaces` поле есть, предвыбрана область по умолчанию и отправляется выбранная; без выбранной области (пустое значение) форма не отправляется; выбор области с `manual=true` отмечает Manual, а после ручной смены чекбокса следующая смена области его не перезаписывает; `fixedWorkspace.manual=true` сразу отмечает Manual; при редактировании задачи поля области нет.
+- [ ] **Step 2: Тесты `CreateTaskModal.test.tsx`:** с `workspace` заголовок «Новая задача в TEAM» и в `api.createTask` уходит его `workspaceId`; без `workspace` заголовок «Новая задача», виден список областей, уходит выбранный `workspaceId`; ошибка API показывается уведомлением.
+- [ ] **Step 3: Запустить** `cd frontend && npm test -- --run src/components/TaskForm.test.tsx src/components/CreateTaskModal.test.tsx` — FAIL.
+- [ ] **Step 4: Реализовать** по Interfaces; `App.tsx` передаёт `workspace` выбранной области (или `undefined` на «Все задачи») в `CreateTaskModal`.
+- [ ] **Step 5: Запустить** `npm test -- --run` — PASS.
+- [ ] **Step 6: Commit** `Create tasks in the selected workspace`.
 
 ---
-
 ### Task 13: Экран «Рабочие области»
 
 **Files:**
