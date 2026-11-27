@@ -17,6 +17,7 @@
 - Область по умолчанию хранится на сервере, ровно одна (`workspace.is_default`, частичный уникальный индекс `where is_default`).
 - Путь каталога задачи: `<app.agent.task-dir.root>/<CODE>/<CODE>-<N>`, нормализуется и обязан оставаться внутри корня.
 - В БД и API команды хуков не хранятся; хуки — списки аргументов без shell из `app.agent.task-dir.hooks.*`, плейсхолдеры `{taskKey}`, `{workspaceCode}`, `{directory}`, env `TASK_KEY`, `WORKSPACE_CODE`.
+- Кнопка запуска агентов — пакетная: по агенту на подходящую задачу выбранной области (или всех областей); подходящая = не Manual, статус `BACKLOG`/`ANALYSE`/`IN_PROGRESS`/`CHECKING`, нет активного запуска; лимит активных запусков `app.agent.max-concurrent` = 10; `app.agent.all-prompt` удаляется.
 - Агент меняет `manual` только у задач с `created_by_agent = true`; для остальных Manual-задач запрет прежний.
 - Правила проекта: реактивный стек без `block()`; запись под `@Transactional`; Liquibase — новые changeSet'ы (применённые 1.0–1.4 не править), `<comment>`, `remarks`, `<rollback>`; комментарии/Javadoc/логи/сообщения на русском (`message` исключений — английский, `userMessage` — русский); MapStruct, Lombok, `@RequiredArgsConstructor`; тесты `@DisplayName("Класс Xxx")`, `@Nested`, `StepVerifier`, `@MockitoBean`.
 - Frontend: палитра из 4 цветов (CSS-переменные `styles.css`), без новых зависимостей и роутера; колонка `IN_PROGRESS` подписана «In Progress» (уже сделано).
@@ -29,6 +30,7 @@
 3. Ключ `team-1`, `TEAM-`, `TEAM-0`, `TEAM-abc`, `1`, пустая строка в MCP — понятная ошибка tool, не 500 (Task 5).
 4. Код области/ключ с `..`, `/`, `\` (повреждённые данные) не выводит путь за корень; зависший хук убивается по таймауту (Task 6).
 5. Удаление/DONE у задачи, у которой каталога нет или есть активный запуск, не падает и не стирает каталог работающего агента (Task 8).
+6. Пакетный запуск: нет подходящих задач (200 с нулями), лимит уже исчерпан активными запусками, падение хука у одной задачи не прерывает остальные, Manual и `REVISION` не запускаются (Task 7).
 
 ---
 
@@ -187,7 +189,7 @@ Frontend (`frontend/src/`): `api/types.ts`, `api/client.ts`, `hooks.ts`, `test/f
 ### Task 7: Запуск агента в каталоге задачи
 
 **Files:**
-- Modify: `AgentRunEntity` (+`directoryPath`), `AgentRunResponseDto` (+`directoryPath`), `AgentLaunchService`, `AgentController`, `AppProperties` (промпты), `service/AgentRunEntityService` (при необходимости)
+- Modify: `AgentRunEntity` (+`directoryPath`), `AgentRunResponseDto` (+`directoryPath`), `AgentLaunchService`, `AgentController`, `TaskBoardService` (`listAgentCandidates`), `AppProperties` (`maxConcurrent`, удалить `allPrompt`), `application.yml`; Create: `model/response/AgentBatchRunResponseDto`
 - Test: `AgentLaunchServiceTest`, `AgentControllerTest`
 
 **Interfaces:**
@@ -195,11 +197,13 @@ Frontend (`frontend/src/`): `api/types.ts`, `api/client.ts`, `hooks.ts`, `test/f
 - Produces:
   - `runForTask(UUID)`: порядок — регистрация запуска (`directory_path = pathFor(task)`, занимает частичный индекс) → `prepare` → старт процесса в этом каталоге; ошибка `prepare` переводит запуск в `FAILED` (`error` = текст) и пробрасывается.
   - После завершения процесса (`watchExit`) вызывается `afterRun` для задачи (по `task_id`); сбой не влияет на статус.
-  - `runForAll(String workspaceCode)` (необязательный `workspaceCode`, `POST /api/v1/agent/run?workspaceCode=`): запуск по-прежнему в `app.agent.working-dir` без каталога задачи; `allPrompt` получает плейсхолдер `{workspaceFilter}` — пустая строка либо «Работай только с задачами рабочей области TEAM (list_tasks с workspaceCode).».
+  - `runBatch(String workspaceCode): Mono<BatchRunResult>` (`record BatchRunResult(List<AgentRunEntity> runs, int eligible, int failed, int skippedByLimit)`; код необязателен, неизвестный → `NotFoundException`): выбирает подходящие задачи (не Manual; статусы `BACKLOG`, `ANALYSE`, `IN_PROGRESS`, `CHECKING`; нет активного запуска по `AgentRunEntityService.findActive()`), сортирует по `create_time`, берёт не больше `max(0, app.agent.max-concurrent − число активных запусков)`, остальные — `skippedByLimit`; запускает `runForTask` параллельно (`flatMap` с concurrency 4), сбой одной задачи считается в `failed` и не прерывает остальные. Выборка — `TaskBoardService.listAgentCandidates(String workspaceCode): Flux<TaskEntity>`.
+  - `AppProperties.Agent.maxConcurrent` (`int`, 10, проверка ≥ 1); `allPrompt` и `runForAll` удаляются.
+  - `POST /api/v1/agent/run?workspaceCode=` → `200 AgentBatchRunResponseDto { runs: AgentRunResponseDto[], eligible, started, failed, skippedByLimit }`.
   - `taskPrompt` получает плейсхолдер `{taskKey}`; в текст добавляется ключ задачи.
 
-- [ ] **Step 1: Тесты `AgentLaunchServiceTest`:** процесс стартует с `workingDir = pathFor(task)`; `directory_path` записан в `agent_run`; `prepare` падает → запуск `FAILED`, процесс не стартовал; `afterRun` вызывается после завершения и его падение не меняет `SUCCESS`; `runForAll("TEAM")` запускает в общем `working-dir`, промпт содержит `TEAM`; `runForAll(null)` — как раньше; в `taskPrompt` подставляется ключ.
-- [ ] **Step 2: Тест `AgentControllerTest`:** `POST /api/v1/agent/run?workspaceCode=TEAM` передаёт код в сервис; без параметра — `null`; ответ содержит `directoryPath` (у запуска задачи).
+- [ ] **Step 1: Тесты `AgentLaunchServiceTest`:** процесс стартует с `workingDir = pathFor(task)`; `directory_path` записан в `agent_run`; `prepare` падает → запуск `FAILED`, процесс не стартовал; `afterRun` вызывается после завершения и его падение не меняет `SUCCESS`; в `taskPrompt` подставляется ключ. `runBatch("TEAM")`: из 5 задач (Manual, `DONE`, `REVISION`, с активным запуском, подходящая ×1) запускается только подходящая; `runBatch(null)` берёт задачи всех областей; лимит 10 при 8 активных и 8 подходящих → запущено 2, `skippedByLimit = 6`; лимит исчерпан → 0 запущено; нет подходящих → нули без ошибки; у одной задачи `prepare` падает → `failed = 1`, остальные запущены; неизвестный `workspaceCode` → `NotFoundException`; порядок запуска — по `create_time`.
+- [ ] **Step 2: Тест `AgentControllerTest`:** `POST /api/v1/agent/run?workspaceCode=TEAM` передаёт код в сервис, без параметра — `null`; ответ 200 содержит `runs`, `eligible`, `started`, `failed`, `skippedByLimit`; неизвестный код → 404; у запуска задачи в `runs` есть `directoryPath`.
 - [ ] **Step 3: Запустить** `./gradlew test --tests "*AgentLaunchServiceTest" --tests "*AgentControllerTest"` — FAIL.
 - [ ] **Step 4: Реализовать** по Interfaces; существующие тесты запуска обновить под новый порядок.
 - [ ] **Step 5: Запустить** `./gradlew test` — PASS.
@@ -235,11 +239,11 @@ Frontend (`frontend/src/`): `api/types.ts`, `api/client.ts`, `hooks.ts`, `test/f
 - Produces:
   - `Workspace { id, code, name, description?, owner?, manual, isDefault, tasksCount, createTime, lastModifyTime }`, `WorkspaceInput { code?, name, description?, owner?, manual?, isDefault? }`.
   - `Task` получает `workspaceId`, `workspaceCode`, `number`, `key`, `createdByAgent?`; `TaskInput` — `workspaceId?`.
-  - `api.listWorkspaces()`, `api.createWorkspace(input)`, `api.updateWorkspace(id, input)`, `api.deleteWorkspace(id)`; `api.runAgent(taskId?, workspaceCode?)`.
-  - Хуки: `WORKSPACES_KEY`, `useWorkspaces()`, `useSaveWorkspace()`, `useDeleteWorkspace()` (инвалидируют `WORKSPACES_KEY` и `TASKS_KEY`); `useRunAgent` принимает `{ taskId?, workspaceCode? }`.
+  - `api.listWorkspaces()`, `api.createWorkspace(input)`, `api.updateWorkspace(id, input)`, `api.deleteWorkspace(id)`; `api.runAgents(workspaceCode?): Promise<BatchRunResult>` (`BatchRunResult { runs: AgentRun[]; eligible; started; failed; skippedByLimit }`), `api.runAgent(taskId)` без изменений.
+  - Хуки: `WORKSPACES_KEY`, `useWorkspaces()`, `useSaveWorkspace()`, `useDeleteWorkspace()` (инвалидируют `WORKSPACES_KEY` и `TASKS_KEY`); добавить `useRunAgents()` — мутация пакетного запуска `(workspaceCode?: string)` → `BatchRunResult`; `useRunAgent` (одна задача) остаётся.
   - `fixtures.makeWorkspace(overrides)`; `makeTask` получает `workspaceId`, `workspaceCode: 'TEAM'`, `number`, `key`.
 
-- [ ] **Step 1: Тесты:** `client.test.ts` — URL и тело запросов областей и `runAgent` с `workspaceCode`; `hooks.test.tsx` — `useSaveWorkspace` инвалидирует кэш областей, `useDeleteWorkspace` показывает ошибку 409 из ответа.
+- [ ] **Step 1: Тесты:** `client.test.ts` — URL и тело запросов областей и `runAgents` с `workspaceCode` и без него; `hooks.test.tsx` — `useSaveWorkspace` инвалидирует кэш областей, `useDeleteWorkspace` показывает ошибку 409 из ответа.
 - [ ] **Step 2: Запустить** `cd frontend && npm test -- --run src/api src/hooks.test.tsx` — FAIL.
 - [ ] **Step 3: Реализовать** по Interfaces.
 - [ ] **Step 4: Запустить** `npm test -- --run` и `npx tsc --noEmit` — PASS; существующие тесты поправить под новые поля фикстур.
@@ -323,10 +327,10 @@ Frontend (`frontend/src/`): `api/types.ts`, `api/client.ts`, `hooks.ts`, `test/f
 ### Task 14: Запуск агента по области и финальная проверка
 
 **Files:**
-- Modify: `App.tsx`, `components/AgentRunButton` (метка), `README.md`, `docs/agent-guide.md` (раздел «Запуск агента из интерфейса»), `docs/symphony-roadmap.md` (этап 1 → сделано)
+- Modify: `App.tsx`, `components/AgentRunButton` (метка), `components/Toast` (при необходимости), `README.md`, `docs/agent-guide.md` (раздел «Запуск агента из интерфейса»), `docs/symphony-roadmap.md` (этап 1 → сделано)
 - Test: `App.test.tsx`
 
-- [ ] **Step 1: Тест:** значок запуска в шапке на доске области вызывает `runAgent({ workspaceCode: 'TEAM' })`, на общей доске — без кода; подпись (`aria-label`) отражает область.
+- [ ] **Step 1: Тесты `App.test.tsx`:** значок запуска в шапке на доске области вызывает `runAgents('TEAM')`, на «Все задачи» — `runAgents(undefined)`; уведомление «Запущено агентов: 3 из 8» (при `skippedByLimit > 0` с пометкой о лимите 10), «Нет задач для запуска» при `eligible = 0`, текст ошибки при отказе API; `aria-label` значка отражает область («Запустить агентов для задач области TEAM» / «…для всех задач»); во время запроса кнопка `disabled`.
 - [ ] **Step 2: Реализовать;** обновить README (область, ключ, каталог задач, `app.agent.task-dir`), `docs/symphony-roadmap.md` — этап 1 «Сделано», добавить оговорку: workspace-каталог и хуки есть, `WORKFLOW.md` — этап 2.
 - [ ] **Step 3: Полная проверка:** `./gradlew build` (PASS), `cd frontend && npm ci && npm test -- --run && npm run build` (PASS); вручную на `docker compose up -d postgres` + `./gradlew bootRun` + `npm run dev`: создать область `TEAM`, две задачи → `TEAM-1`, `TEAM-2`; назначить `TEAM` по умолчанию; перезагрузить страницу (открывается `TEAM`); запустить агента на задаче → каталог `workspaces/TEAM/TEAM-1`; перевести в Done → каталог удалён; `tools/list` MCP возвращает 12 инструментов.
 - [ ] **Step 4: Commit** `Document workspaces and mark roadmap stage 1 done`.
@@ -337,4 +341,4 @@ Frontend (`frontend/src/`): `api/types.ts`, `api/client.ts`, `hooks.ts`, `test/f
 
 - **Покрытие спеки:** данные/миграции — Task 1; правила кода, номеров, области по умолчанию, удаления — Task 2–3; наследование Manual и `created_by_agent` — Task 4–5; MCP и ключи — Task 5; каталог, хуки, `directory_path`, prompt `{taskKey}` — Task 6–7; очистка — Task 8; UI (панель, шапка, карточка, управление, форма задачи, In Progress) — Task 10–13 (In Progress выполнено ранее); запуск по области — Task 7, 14; документация — Task 5, 14.
 - **Согласованность имён:** `workspaceCode`/`workspaceId`, `createdByAgent`, `TaskKeyUtils.format/parse`, `TaskDirectoryService.pathFor/prepare/afterRun/remove`, `createTask(task, actor)` используются одинаково во всех задачах.
-- **Допущение:** запуск «по всем» по области (`workspaceCode`) пока делит единственный активный запуск «по всем» (индекс `task_id is null`): одновременно активен один такой запуск на весь backend — ограничение этапа, фиксируется в README.
+- **Допущение:** лимит `max-concurrent` мягкий (по данным БД без блокировки): при одновременных нажатиях на разных экземплярах возможно небольшое превышение; запуск одной задачи из карточки лимитом не блокируется.
