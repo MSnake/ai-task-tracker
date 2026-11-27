@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
-import type { Task } from '../api/types';
+import type { Task, Workspace } from '../api/types';
 import type { IconChange } from '../hooks';
 import { dueDateToInput, inputToDueDate } from '../utils/format';
 import { TaskIcon } from './TaskIcon';
@@ -17,10 +17,16 @@ export interface TaskFormValues {
   solution: string;
   dueDate: string | null;
   icon: IconChange;
+  /** Рабочая область новой задачи; при редактировании не передаётся. */
+  workspaceId?: string;
 }
 
 interface Props {
   task?: Task;
+  /** Область доски, на которой создаётся задача: поле выбора области скрыто. */
+  fixedWorkspace?: Workspace;
+  /** Области для выбора на общей доске (только при создании). */
+  workspaces?: Workspace[];
   busy?: boolean;
   onSubmit: (values: TaskFormValues) => void;
   onCancel: () => void;
@@ -35,9 +41,17 @@ const MODES: { mode: IconMode; label: string }[] = [
 ];
 
 /** Форма создания и редактирования задачи (заголовок, описание, дедлайн, иконка). */
-export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
+export function TaskForm({ task, fixedWorkspace, workspaces, busy = false, onSubmit, onCancel }: Props) {
   const [solution, setSolution] = useState(task?.solution ?? '');
-  const [manual, setManual] = useState(task?.manual ?? false);
+  const needsWorkspace = !task && !fixedWorkspace;
+  const [chosenWorkspaceId, setChosenWorkspaceId] = useState<string | null>(null);
+  const [workspaceError, setWorkspaceError] = useState('');
+  const workspaceId =
+    chosenWorkspaceId ?? fixedWorkspace?.id ?? (needsWorkspace ? workspaces?.find((item) => item.isDefault)?.id : undefined) ?? '';
+  const selectedWorkspace = fixedWorkspace ?? workspaces?.find((item) => item.id === workspaceId);
+  // Manual следует значению области, пока пользователь не изменил чекбокс вручную
+  const [manualOverride, setManualOverride] = useState<boolean | null>(task ? (task.manual ?? false) : null);
+  const manual = manualOverride ?? selectedWorkspace?.manual ?? false;
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
   const [dueDate, setDueDate] = useState(dueDateToInput(task?.dueDate));
@@ -106,9 +120,22 @@ export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
       return;
     }
     setTitleError('');
+    if (needsWorkspace && !workspaceId) {
+      setWorkspaceError('Выберите рабочую область');
+      return;
+    }
+    setWorkspaceError('');
     const icon = buildIcon();
     if (icon) {
-      onSubmit({ title: title.trim(), description, manual, solution, dueDate: inputToDueDate(dueDate), icon });
+      onSubmit({
+        title: title.trim(),
+        description,
+        manual,
+        solution,
+        dueDate: inputToDueDate(dueDate),
+        icon,
+        workspaceId: task ? undefined : workspaceId || undefined,
+      });
     }
   };
 
@@ -121,6 +148,32 @@ export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
+      {needsWorkspace && (
+        <label className="field">
+          <span className="field__label">Рабочая область</span>
+          <select
+            value={workspaceId}
+            onChange={(event) => {
+              setChosenWorkspaceId(event.target.value);
+              setWorkspaceError('');
+            }}
+          >
+            <option value="" disabled>
+              Выберите область
+            </option>
+            {(workspaces ?? []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.code} — {item.name}
+              </option>
+            ))}
+          </select>
+          {workspaceError && (
+            <span className="field__error" role="alert">
+              {workspaceError}
+            </span>
+          )}
+        </label>
+      )}
       <label className="field">
         <span className="field__label">Название</span>
         <input
@@ -161,7 +214,7 @@ export function TaskForm({ task, busy = false, onSubmit, onCancel }: Props) {
         <input className="input" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
       </label>
       <label className="check">
-        <input type="checkbox" checked={manual} onChange={(event) => setManual(event.target.checked)} />
+        <input type="checkbox" checked={manual} onChange={(event) => setManualOverride(event.target.checked)} />
         <span>
           Manual <span className="field__hint">- агенты не берут задачу в работу</span>
         </span>

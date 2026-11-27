@@ -103,7 +103,7 @@ export function App() {
         </div>
       </div>
       {openId && <TaskModal key={openId} taskId={openId} onClose={() => setOpenId(null)} />}
-      {creating && <CreateTaskModal onClose={() => setCreating(false)} />}
+      {creating && <CreateTaskModal workspace={current} onClose={() => setCreating(false)} />}
     </div>
   );
 }

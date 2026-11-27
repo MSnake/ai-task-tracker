@@ -3,13 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import type { Task } from '../api/types';
-import { makeTask } from '../test/fixtures';
+import { makeTask, makeWorkspace } from '../test/fixtures';
 import { TaskForm } from './TaskForm';
 
 function setup(task?: Task) {
   const onSubmit = vi.fn();
   const onCancel = vi.fn();
-  render(<TaskForm task={task} onSubmit={onSubmit} onCancel={onCancel} />);
+  render(<TaskForm task={task} fixedWorkspace={task ? undefined : makeWorkspace()} onSubmit={onSubmit} onCancel={onCancel} />);
   return { onSubmit, onCancel };
 }
 
@@ -38,6 +38,7 @@ describe('TaskForm', () => {
       solution: '',
       dueDate: null,
       icon: { kind: 'keep' },
+      workspaceId: 'w1',
     });
   });
 
@@ -93,7 +94,7 @@ describe('TaskForm: метка Manual', () => {
   it('позволяет поставить метку при создании', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
-    render(<TaskForm onSubmit={onSubmit} onCancel={() => undefined} />);
+    render(<TaskForm fixedWorkspace={makeWorkspace()} onSubmit={onSubmit} onCancel={() => undefined} />);
 
     await user.type(screen.getByLabelText('Название'), 'Ручная');
     await user.click(screen.getByLabelText(/Manual/));
