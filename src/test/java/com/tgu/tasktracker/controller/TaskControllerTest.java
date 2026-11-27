@@ -58,20 +58,23 @@ class TaskControllerTest {
 
         @Test
         void testOk() {
-            when(boardService.createTask(any())).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+            when(boardService.createTask(any(), any())).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
 
             client.post().uri(URL).bodyValue(Map.of("title", "Подготовить отчёт")).exchange()
                     .expectStatus().isCreated()
                     .expectBody()
                     .jsonPath("$.id").isEqualTo(TASK_ID.toString())
                     .jsonPath("$.status").isEqualTo("BACKLOG")
-                    .jsonPath("$.iconType").isEqualTo("DEFAULT");
+                    .jsonPath("$.iconType").isEqualTo("DEFAULT")
+                    .jsonPath("$.key").isEqualTo("TEAM-1")
+                    .jsonPath("$.workspaceCode").isEqualTo("TEAM")
+                    .jsonPath("$.number").isEqualTo(1);
         }
 
         @Test
         @DisplayName("Пустой заголовок -> 422 с сообщением на русском")
         void testBlankTitle() {
-            when(boardService.createTask(any())).thenReturn(Mono.error(
+            when(boardService.createTask(any(), any())).thenReturn(Mono.error(
                     new ValidationException("Task title is required", "Заголовок задачи обязателен")));
 
             client.post().uri(URL).bodyValue(Map.of("title", "")).exchange()

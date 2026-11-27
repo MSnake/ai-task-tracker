@@ -6,6 +6,7 @@ import java.util.UUID;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
+import com.tgu.tasktracker.dao.model.entity.WorkspaceEntity;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
@@ -18,6 +19,7 @@ public final class TestHelper {
     public static final UUID TASK_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     public static final UUID QUESTION_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     public static final UUID RUN_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    public static final UUID WORKSPACE_ID = UUID.fromString("44444444-4444-4444-4444-444444444444");
     public static final String INSTANCE_ID = "host-a:8080";
     public static final Instant NOW = Instant.parse("2026-10-21T10:00:00Z");
 
@@ -30,11 +32,27 @@ public final class TestHelper {
                 .description("Собрать метрики")
                 .status(status)
                 .iconType(TaskIconType.DEFAULT)
+                .workspaceId(WORKSPACE_ID)
+                .workspaceCode("TEAM")
+                .number(1L)
+                .createdByAgent(false)
                 .build();
         task.setId(TASK_ID);
         task.setCreateTime(NOW);
         task.setLastModifyTime(NOW);
         return task;
+    }
+
+    public static WorkspaceEntity createTestWorkspace(boolean manual) {
+        WorkspaceEntity workspace = WorkspaceEntity.builder()
+                .code("TEAM")
+                .name("Команда разработки")
+                .manual(manual)
+                .isDefault(false)
+                .nextNumber(2L)
+                .build();
+        workspace.setId(WORKSPACE_ID);
+        return workspace;
     }
 
     public static TaskQuestionEntity createTestQuestion(String answer) {

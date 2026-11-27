@@ -32,6 +32,21 @@ public class TaskResponseDto implements ResponseEntity {
     @Schema(description = "Заголовок", example = "Подготовить отчёт")
     private String title;
 
+    @Schema(description = "Ключ задачи: код области и номер", example = "TEAM-7", accessMode = Schema.AccessMode.READ_ONLY)
+    private String key;
+
+    @Schema(description = "Рабочая область задачи", accessMode = Schema.AccessMode.READ_ONLY)
+    private UUID workspaceId;
+
+    @Schema(description = "Код рабочей области", example = "TEAM", accessMode = Schema.AccessMode.READ_ONLY)
+    private String workspaceCode;
+
+    @Schema(description = "Номер задачи в рабочей области", example = "7", accessMode = Schema.AccessMode.READ_ONLY)
+    private Long number;
+
+    @Schema(description = "Задача создана агентом через MCP (только у таких задач агент может менять Manual)", example = "false", accessMode = Schema.AccessMode.READ_ONLY)
+    private Boolean createdByAgent;
+
     @Schema(description = "Описание", example = "Собрать метрики за квартал")
     private String description;
 

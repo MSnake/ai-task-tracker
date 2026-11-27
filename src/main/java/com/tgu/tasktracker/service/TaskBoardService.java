@@ -13,6 +13,7 @@ import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.TaskArtifactEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
+import com.tgu.tasktracker.dao.model.entity.WorkspaceEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
 import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
@@ -23,6 +24,7 @@ import com.tgu.tasktracker.mapper.entity.TaskEntityMapper;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
 import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
+import com.tgu.tasktracker.service.entity.WorkspaceEntityService;
 import com.tgu.tasktracker.utils.validator.ArtifactValidator;
 import com.tgu.tasktracker.utils.validator.IconPayload;
 import com.tgu.tasktracker.utils.validator.IconValidator;
@@ -55,6 +57,7 @@ public class TaskBoardService {
     private final TaskEntityService taskService;
     private final TaskQuestionEntityService questionService;
     private final TaskArtifactEntityService artifactService;
+    private final WorkspaceEntityService workspaceService;
     private final ArtifactValidator artifactValidator;
     private final AppProperties properties;
     private final TaskEntityMapper taskMapper;
@@ -63,19 +66,32 @@ public class TaskBoardService {
     private final IconValidator iconValidator;
 
     /**
-     * Создаёт задачу; статус по умолчанию — {@link TaskStatus#BACKLOG}, иконка — по умолчанию.
+     * Создаёт задачу в рабочей области {@code task.workspaceId}: выдаёт номер, при незаданном Manual берёт значение
+     * области; статус по умолчанию — {@link TaskStatus#BACKLOG}, иконка — по умолчанию. {@code actor} определяет
+     * признак «создана агентом».
      */
     @Transactional
-    public Mono<TaskEntity> createTask(TaskEntity task) {
+    public Mono<TaskEntity> createTask(TaskEntity task, ActorType actor) {
         return Mono.deferContextual(Mono::just).flatMap(ctx -> {
             taskValidator.validate(task);
+            if (Objects.isNull(task.getWorkspaceId())) {
+                return Mono.<WorkspaceEntity>error(new ValidationException("Task workspace is required",
+                        "Рабочая область задачи обязательна"));
+            }
+            return workspaceService.getById(task.getWorkspaceId());
+        }).flatMap(workspace -> workspaceService.allocateNumber(workspace.getId()).map(number -> {
             task.setId(null);
             task.setStatus(Objects.isNull(task.getStatus()) ? TaskStatus.BACKLOG : task.getStatus());
-            task.setManual(Boolean.TRUE.equals(task.getManual()));
+            task.setManual(Objects.isNull(task.getManual()) ? Boolean.TRUE.equals(workspace.getManual()) : task.getManual());
+            task.setNumber(number);
+            task.setWorkspaceCode(workspace.getCode());
+            task.setCreatedByAgent(actor == ActorType.AGENT);
             clearAgentIfManual(task);
             resetIconFields(task);
-            return taskService.create(task);
-        }).doOnSuccess(saved -> log.info("Создана задача {} со статусом {}", saved.getId(), saved.getStatus()))
+            return task;
+        })).flatMap(taskService::create)
+                .doOnSuccess(saved -> log.info("Создана задача {} ({}-{}) со статусом {}", saved.getId(),
+                        saved.getWorkspaceCode(), saved.getNumber(), saved.getStatus()))
                 .doOnError(e -> log.error("Не удалось создать задачу: {}", e.getMessage()));
     }
 

@@ -90,7 +90,7 @@ public class TaskMcpTools {
             @ToolParam(description = "Optional deadline, yyyy-MM-dd", required = false) String dueDate) {
         TaskEntity task = TaskEntity.builder()
                 .title(title).description(description).dueDate(ParseUtils.parseDueDate(dueDate)).build();
-        return await(boardService.createTask(task).map(taskMapper::entityToResponseDto));
+        return await(boardService.createTask(task, ActorType.AGENT).map(taskMapper::entityToResponseDto));
     }
 
     @Tool(name = "update_task", description = "Update title, description or deadline of a task (not allowed for Manual tasks). "

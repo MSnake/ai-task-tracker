@@ -42,7 +42,7 @@ public class TaskEntityService extends BaseEntityService<TaskEntity, UUID> {
      * Полная задача (с данными иконки) или {@link NotFoundException}.
      */
     public Mono<TaskEntity> getById(UUID id) {
-        return findById(id).switchIfEmpty(Mono.error(notFound(id)));
+        return repository.findFullById(id).switchIfEmpty(Mono.error(notFound(id)));
     }
 
     /**

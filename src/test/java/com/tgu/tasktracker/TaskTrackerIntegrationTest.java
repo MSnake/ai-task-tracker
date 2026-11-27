@@ -23,7 +23,9 @@ import com.tgu.tasktracker.mcp.TaskMcpTools;
 import com.tgu.tasktracker.model.response.TaskQuestionResponseDto;
 import com.tgu.tasktracker.model.response.TaskResponseDto;
 import com.tgu.tasktracker.service.TaskBoardService;
+import com.tgu.tasktracker.service.ActorType;
 import com.tgu.tasktracker.service.TaskDetails;
+import com.tgu.tasktracker.service.entity.WorkspaceEntityService;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,6 +38,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 @Testcontainers(disabledWithoutDocker = true)
@@ -61,6 +64,9 @@ class TaskTrackerIntegrationTest {
     private TaskBoardService boardService;
 
     @Autowired
+    private WorkspaceEntityService workspaceService;
+
+    @Autowired
     private TaskMcpTools mcpTools;
 
     @Autowired
@@ -71,10 +77,18 @@ class TaskTrackerIntegrationTest {
                 .status(AgentRunStatus.RUNNING).active(true).stopRequested(false).startedAt(Instant.now()).build();
     }
 
+    /** Создаёт задачу человеком в области TASK, которую создаёт миграция. */
+    private Mono<TaskEntity> createInDefaultWorkspace(TaskEntity task) {
+        return workspaceService.getByCode("TASK").flatMap(workspace -> {
+            task.setWorkspaceId(workspace.getId());
+            return boardService.createTask(task, ActorType.HUMAN);
+        });
+    }
+
     @Test
     @DisplayName("agent_run: уникальность активных запусков, условное завершение, фильтры, каскадное удаление")
     void testAgentRunSchema() {
-        TaskEntity task = boardService.createTask(TaskEntity.builder().title("Запуски").build()).block();
+        TaskEntity task = createInDefaultWorkspace(TaskEntity.builder().title("Запуски").build()).block();
         assertNotNull(task);
         AgentRunEntity first = runRepository.save(newRun(task.getId())).block();
         assertNotNull(first);
@@ -138,7 +152,7 @@ class TaskTrackerIntegrationTest {
     @Test
     @DisplayName("Картинка-иконка хранится в БД, а список/карточка её не загружают")
     void testIcon() {
-        TaskEntity created = boardService.createTask(TaskEntity.builder().title("С иконкой").build()).block();
+        TaskEntity created = createInDefaultWorkspace(TaskEntity.builder().title("С иконкой").build()).block();
         assertNotNull(created);
 
         boardService.setImageIcon(created.getId(), "image/png", new byte[]{1, 2, 3}).block();
@@ -163,7 +177,7 @@ class TaskTrackerIntegrationTest {
     @Test
     @DisplayName("Редактирование не затирает иконку; удаление ответа и вопроса; каскад при удалении задачи")
     void testEditAndCascade() {
-        TaskEntity created = boardService.createTask(TaskEntity.builder().title("Каскад").build()).block();
+        TaskEntity created = createInDefaultWorkspace(TaskEntity.builder().title("Каскад").build()).block();
         assertNotNull(created);
         boardService.setEmojiIcon(created.getId(), "🚀").block();
 
@@ -199,7 +213,7 @@ class TaskTrackerIntegrationTest {
     @Test
     @DisplayName("Решение (Markdown) и артефакты: файл и ссылка хранятся в БД, список без содержимого, каскад при удалении")
     void testSolutionAndArtifacts() {
-        TaskEntity created = boardService.createTask(TaskEntity.builder().title("Артефакты").build()).block();
+        TaskEntity created = createInDefaultWorkspace(TaskEntity.builder().title("Артефакты").build()).block();
         assertNotNull(created);
         UUID id = created.getId();
 

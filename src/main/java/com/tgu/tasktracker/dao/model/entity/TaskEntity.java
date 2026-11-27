@@ -1,10 +1,12 @@
 package com.tgu.tasktracker.dao.model.entity;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 
+import org.springframework.data.annotation.ReadOnlyProperty;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -72,4 +74,21 @@ public class TaskEntity extends BaseEntity {
     /** Поле БД - due_date. */
     @Column("due_date")
     private Instant dueDate;
+
+    /** Поле БД - workspace_id. Рабочая область задачи; не меняется после создания. */
+    @Column("workspace_id")
+    private UUID workspaceId;
+
+    /** Поле БД - number. Номер задачи в рабочей области (ключ = код-номер). */
+    @Column("number")
+    private Long number;
+
+    /** Поле БД - created_by_agent. Задача создана агентом через MCP: только у таких задач агент может менять Manual. */
+    @Column("created_by_agent")
+    private Boolean createdByAgent;
+
+    /** Код рабочей области; подгружается запросом (join), в БД не пишется. */
+    @ReadOnlyProperty
+    @Column("workspace_code")
+    private String workspaceCode;
 }

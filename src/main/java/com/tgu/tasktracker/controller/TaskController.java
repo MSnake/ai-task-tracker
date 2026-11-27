@@ -49,7 +49,7 @@ public class TaskController {
     @Operation(summary = "Создать задачу (по умолчанию в статусе BACKLOG)")
     public Mono<TaskResponseDto> create(@RequestBody TaskRequestDto request) {
         return Mono.deferContextual(Mono::just)
-                .flatMap(ctx -> boardService.createTask(mapper.requestDtoToEntity(request)))
+                .flatMap(ctx -> boardService.createTask(mapper.requestDtoToEntity(request), ActorType.HUMAN))
                 .map(mapper::entityToResponseDto);
     }
 

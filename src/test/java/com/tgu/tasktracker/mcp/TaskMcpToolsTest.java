@@ -133,12 +133,12 @@ class TaskMcpToolsTest {
 
         @Test
         void testCreate() {
-            when(boardService.createTask(any())).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+            when(boardService.createTask(any(), eq(ActorType.AGENT))).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
 
             tools.createTask("Заголовок", "Описание", "2026-11-01");
 
             ArgumentCaptor<TaskEntity> captor = ArgumentCaptor.forClass(TaskEntity.class);
-            verify(boardService).createTask(captor.capture());
+            verify(boardService).createTask(captor.capture(), eq(ActorType.AGENT));
             assertEquals("Заголовок", captor.getValue().getTitle());
             assertEquals(Instant.parse("2026-11-01T00:00:00Z"), captor.getValue().getDueDate());
         }
@@ -146,12 +146,12 @@ class TaskMcpToolsTest {
         @Test
         @DisplayName("Создание без дедлайна")
         void testCreateNoDueDate() {
-            when(boardService.createTask(any())).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+            when(boardService.createTask(any(), eq(ActorType.AGENT))).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
 
             tools.createTask("Заголовок", null, null);
 
             ArgumentCaptor<TaskEntity> captor = ArgumentCaptor.forClass(TaskEntity.class);
-            verify(boardService).createTask(captor.capture());
+            verify(boardService).createTask(captor.capture(), eq(ActorType.AGENT));
             assertNull(captor.getValue().getDueDate());
         }
 

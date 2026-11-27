@@ -4,6 +4,7 @@ import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.model.request.TaskRequestDto;
 import com.tgu.tasktracker.model.response.TaskResponseDto;
+import com.tgu.tasktracker.utils.TaskKeyUtils;
 
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Builder;
@@ -23,6 +24,7 @@ public interface TaskEntityMapper extends BaseEntityMapper<TaskEntity> {
     TaskEntity requestDtoToEntity(TaskRequestDto dto);
 
     @Mapping(target = "iconUrl", expression = "java(iconUrl(entity))")
+    @Mapping(target = "key", expression = "java(key(entity))")
     TaskResponseDto entityToResponseDto(TaskEntity entity);
 
     /**
@@ -38,12 +40,26 @@ public interface TaskEntityMapper extends BaseEntityMapper<TaskEntity> {
     @Mapping(target = "iconEmoji", ignore = true)
     @Mapping(target = "iconContentType", ignore = true)
     @Mapping(target = "iconData", ignore = true)
+    @Mapping(target = "workspaceId", ignore = true)
+    @Mapping(target = "workspaceCode", ignore = true)
+    @Mapping(target = "number", ignore = true)
+    @Mapping(target = "createdByAgent", ignore = true)
     @Mapping(target = "status", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "manual", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "agent", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "agentModel", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "solution", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void patchEntityFromEntity(TaskEntity source, @MappingTarget TaskEntity target);
+
+    /**
+     * Ключ задачи {@code TEAM-7}; пусто, если код области или номер неизвестны.
+     */
+    default String key(TaskEntity entity) {
+        if (entity.getWorkspaceCode() == null || entity.getNumber() == null) {
+            return null;
+        }
+        return TaskKeyUtils.format(entity.getWorkspaceCode(), entity.getNumber());
+    }
 
     /**
      * Адрес картинки-иконки; у остальных типов иконок адреса нет.

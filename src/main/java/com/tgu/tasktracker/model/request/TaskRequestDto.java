@@ -1,6 +1,7 @@
 package com.tgu.tasktracker.model.request;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 
@@ -34,7 +35,7 @@ public class TaskRequestDto implements RequestEntity {
             requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String solution;
 
-    @Schema(description = "Метка Manual: агентам запрещено брать задачу в работу; при создании по умолчанию false, при редактировании не меняется, если не указана",
+    @Schema(description = "Метка Manual: агентам запрещено брать задачу в работу; при создании, если не указана, берётся Manual рабочей области, при редактировании не меняется, если не указана",
             example = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Boolean manual;
 
@@ -46,6 +47,10 @@ public class TaskRequestDto implements RequestEntity {
             + "при редактировании не меняется, если не указана",
             example = "openrouter/anthropic/claude-sonnet-5.5", requiredMode = Schema.RequiredMode.NOT_REQUIRED, maxLength = 128)
     private String agentModel;
+
+    @Schema(description = "Рабочая область задачи; обязательна при создании, при редактировании игнорируется (область не меняется)",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private UUID workspaceId;
 
     @Schema(description = "Дедлайн (ISO-8601, UTC); отсутствие значения снимает дедлайн",
             example = "2026-11-01T00:00:00Z", format = "date-time", requiredMode = Schema.RequiredMode.NOT_REQUIRED)

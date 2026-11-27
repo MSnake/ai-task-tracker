@@ -2,9 +2,13 @@ package com.tgu.tasktracker.service;
 
 import static com.tgu.tasktracker.TestHelper.QUESTION_ID;
 import static com.tgu.tasktracker.TestHelper.TASK_ID;
+import static com.tgu.tasktracker.TestHelper.WORKSPACE_ID;
+import static com.tgu.tasktracker.TestHelper.createTestWorkspace;
 import static com.tgu.tasktracker.TestHelper.createTestQuestion;
 import static com.tgu.tasktracker.TestHelper.createTestTask;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,6 +32,7 @@ import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
 import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
+import com.tgu.tasktracker.service.entity.WorkspaceEntityService;
 import com.tgu.tasktracker.utils.validator.ArtifactValidator;
 import com.tgu.tasktracker.utils.validator.IconValidator;
 import com.tgu.tasktracker.utils.validator.QuestionTextValidator;
@@ -63,6 +68,9 @@ class TaskBoardServiceTest {
     @MockitoBean
     private TaskArtifactEntityService artifactService;
 
+    @MockitoBean
+    private WorkspaceEntityService workspaceService;
+
     @BeforeEach
     void setUp() {
         when(taskService.update(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
@@ -72,6 +80,16 @@ class TaskBoardServiceTest {
         when(taskService.touch(any())).thenReturn(Mono.empty());
         when(artifactService.findLightByTaskId(any())).thenReturn(Flux.empty());
         when(artifactService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(false)));
+        when(workspaceService.allocateNumber(WORKSPACE_ID)).thenReturn(Mono.just(7L));
+    }
+
+    /** Создание задачи человеком в области {@code TEAM}, если область не указана. */
+    private Mono<TaskEntity> create(TaskEntity task) {
+        if (task.getWorkspaceId() == null) {
+            task.setWorkspaceId(WORKSPACE_ID);
+        }
+        return service.createTask(task, ActorType.HUMAN);
     }
 
     private void givenTask(TaskStatus status) {
@@ -94,7 +112,7 @@ class TaskBoardServiceTest {
         void testOk() {
             TaskEntity input = TaskEntity.builder().title("Новая").build();
 
-            StepVerifier.create(service.createTask(input))
+            StepVerifier.create(create(input))
                     .expectNextMatches(t -> t.getStatus() == TaskStatus.BACKLOG
                             && t.getIconType() == TaskIconType.DEFAULT && t.getId() == null)
                     .verifyComplete();
@@ -105,7 +123,7 @@ class TaskBoardServiceTest {
         void testExplicitStatus() {
             TaskEntity input = TaskEntity.builder().title("Новая").status(TaskStatus.IN_PROGRESS).build();
 
-            StepVerifier.create(service.createTask(input))
+            StepVerifier.create(create(input))
                     .expectNextMatches(t -> t.getStatus() == TaskStatus.IN_PROGRESS)
                     .verifyComplete();
         }
@@ -113,7 +131,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Пустой заголовок")
         void testBlankTitle() {
-            StepVerifier.create(service.createTask(TaskEntity.builder().title("  ").build()))
+            StepVerifier.create(create(TaskEntity.builder().title("  ").build()))
                     .expectErrorMatches(e -> e instanceof ValidationException v
                             && v.getUserMessage().equals("Заголовок задачи обязателен"))
                     .verify();
@@ -124,9 +142,94 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Заголовок длиннее 200 символов")
         void testLongTitle() {
-            StepVerifier.create(service.createTask(TaskEntity.builder().title("x".repeat(201)).build()))
+            StepVerifier.create(create(TaskEntity.builder().title("x".repeat(201)).build()))
                     .expectError(ValidationException.class)
                     .verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Рабочая область, номер и Manual по наследству")
+    class WorkspaceAndNumber {
+
+        @Test
+        @DisplayName("Номер берётся из счётчика области, ключ собирается из кода и номера")
+        void testNumber() {
+            StepVerifier.create(create(TaskEntity.builder().title("Новая").build()))
+                    .expectNextMatches(t -> t.getNumber() == 7L && "TEAM".equals(t.getWorkspaceCode())
+                            && WORKSPACE_ID.equals(t.getWorkspaceId()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Manual не указан — берётся Manual области")
+        void testInheritManual() {
+            when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(true)));
+
+            StepVerifier.create(create(TaskEntity.builder().title("Новая").build()))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Явное значение Manual приоритетнее значения области")
+        void testExplicitManualWins() {
+            when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(true)));
+
+            StepVerifier.create(create(TaskEntity.builder().title("Новая").manual(false).build()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getManual()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Без рабочей области — ValidationException, номер не выдаётся")
+        void testNoWorkspace() {
+            StepVerifier.create(service.createTask(TaskEntity.builder().title("Новая").build(), ActorType.HUMAN))
+                    .expectError(ValidationException.class).verify();
+
+            verify(workspaceService, never()).allocateNumber(any());
+            verify(taskService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Неизвестная область — NotFoundException")
+        void testUnknownWorkspace() {
+            when(workspaceService.getById(WORKSPACE_ID))
+                    .thenReturn(Mono.error(new NotFoundException("Workspace not found", "Рабочая область не найдена")));
+
+            StepVerifier.create(create(TaskEntity.builder().title("Новая").build()))
+                    .expectError(NotFoundException.class).verify();
+
+            verify(taskService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Задача агента помечается createdByAgent, задача человека — нет")
+        void testCreatedByAgent() {
+            StepVerifier.create(service.createTask(
+                            TaskEntity.builder().title("Новая").workspaceId(WORKSPACE_ID).build(), ActorType.AGENT))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getCreatedByAgent()))
+                    .verifyComplete();
+            StepVerifier.create(create(TaskEntity.builder().title("Новая").build()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getCreatedByAgent()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Редактирование не меняет область, номер и признак создания агентом")
+        void testUpdateKeepsKey() {
+            givenTask(TaskStatus.BACKLOG);
+            TaskEntity source = TaskEntity.builder().title("Новое").workspaceId(UUID.randomUUID()).number(99L)
+                    .createdByAgent(true).build();
+
+            StepVerifier.create(service.updateTask(TASK_ID, source))
+                    .assertNext(t -> {
+                        assertEquals(WORKSPACE_ID, t.getWorkspaceId());
+                        assertEquals(1L, t.getNumber());
+                        assertFalse(t.getCreatedByAgent());
+                        assertTrue(t.getTitle().equals("Новое"));
+                    })
+                    .verifyComplete();
         }
     }
 
@@ -473,7 +576,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Новая задача по умолчанию не Manual")
         void testDefaultNotManual() {
-            StepVerifier.create(service.createTask(TaskEntity.builder().title("Новая").build()))
+            StepVerifier.create(create(TaskEntity.builder().title("Новая").build()))
                     .expectNextMatches(t -> Boolean.FALSE.equals(t.getManual()))
                     .verifyComplete();
         }
@@ -481,7 +584,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Метка Manual ставится при создании и снимается при редактировании")
         void testSetAndClearManual() {
-            StepVerifier.create(service.createTask(TaskEntity.builder().title("Н").manual(true).build()))
+            StepVerifier.create(create(TaskEntity.builder().title("Н").manual(true).build()))
                     .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
                     .verifyComplete();
 
@@ -496,7 +599,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Manual-задача создаётся без агента")
         void testManualCreatedWithoutAgent() {
-            StepVerifier.create(service.createTask(TaskEntity.builder().title("Н").manual(true).agent("codex").build()))
+            StepVerifier.create(create(TaskEntity.builder().title("Н").manual(true).agent("codex").build()))
                     .expectNextMatches(t -> t.getAgent() == null)
                     .verifyComplete();
         }
@@ -528,7 +631,7 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Manual-задача создаётся без модели агента")
         void testManualCreatedWithoutModel() {
-            StepVerifier.create(service.createTask(TaskEntity.builder().title("Н").manual(true)
+            StepVerifier.create(create(TaskEntity.builder().title("Н").manual(true)
                             .agent("codex").agentModel("gpt-5").build()))
                     .expectNextMatches(t -> t.getAgentModel() == null)
                     .verifyComplete();
