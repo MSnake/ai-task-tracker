@@ -92,6 +92,9 @@ public class AppProperties {
         /** Рабочий каталог агента. */
         private String workingDir = ".";
 
+        /** Каталоги задач: корень и хуки жизненного цикла. */
+        private TaskDir taskDir = new TaskDir();
+
         /** Каталог журналов вывода агентов. */
         private String logDir = "logs/agent";
         /** Период проверки запусков наблюдателем (остановка по запросу, простой). */
@@ -111,6 +114,44 @@ public class AppProperties {
         private String allPrompt = "Возьми в работу задачи без метки Manual в трекере задач через MCP-сервер "
                 + "task-tracker: вызови list_tasks и обработай задачи в статусах BACKLOG, ANALYSE, IN_PROGRESS, CHECKING "
                 + "по docs/agent-guide.md. Задачи с меткой Manual не трогай.";
+    }
+
+    /**
+     * Каталоги задач: у каждой задачи свой каталог {@code <root>/<КОД>/<КОД>-<НОМЕР>}, в котором работает агент.
+     */
+    @Getter
+    @Setter
+    public static class TaskDir {
+
+        /** Корень каталогов задач; на нескольких экземплярах backend должен быть общим томом. */
+        private String root = "workspaces";
+
+        /** Максимальное время выполнения одного хука. */
+        private Duration hookTimeout = Duration.ofMinutes(5);
+
+        /** Хуки жизненного цикла каталога. */
+        private Hooks hooks = new Hooks();
+    }
+
+    /**
+     * Хуки каталога задачи: команды без shell (список аргументов). В аргументах подставляются {@code {taskKey}},
+     * {@code {workspaceCode}} и {@code {directory}}; в окружение передаются {@code TASK_KEY} и {@code WORKSPACE_CODE}.
+     */
+    @Getter
+    @Setter
+    public static class Hooks {
+
+        /** Один раз после создания каталога (например, клонирование репозитория). */
+        private List<String> afterCreate = List.of();
+
+        /** Перед каждым запуском агента в каталоге. */
+        private List<String> beforeRun = List.of();
+
+        /** После завершения агента; сбой не меняет статус запуска. */
+        private List<String> afterRun = List.of();
+
+        /** Перед удалением каталога; сбой не мешает удалению. */
+        private List<String> beforeRemove = List.of();
     }
 
     /**

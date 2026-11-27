@@ -78,6 +78,19 @@ app:
         command: [codex, exec, "{prompt}"]
         model-args: [-m, "{model}"]
     working-dir: .
+    # каталоги задач: у каждой задачи свой каталог <root>/<КОД>/<КОД>-<НОМЕР>, в нём работает агент;
+    # при нескольких экземплярах backend корень должен быть общим томом. Хуки - команды без shell (список аргументов),
+    # плейсхолдеры {taskKey}, {workspaceCode}, {directory}; в окружение передаются TASK_KEY и WORKSPACE_CODE
+    task-dir:
+      root: workspaces
+      hook-timeout: PT5M
+      hooks:
+        # пример: клонировать репозиторий проекта в каталог задачи и создать ветку задачи
+        # after-create: [git, clone, "https://example.org/team/project.git", "."]
+        after-create: []
+        before-run: []
+        after-run: []
+        before-remove: []
     # при нескольких экземплярах backend каталог журналов должен быть общим (общий том)
     log-dir: logs/agent
     watchdog-interval: PT10S

@@ -12,3 +12,4 @@ frontend/dist/
 logs/
 *.bak
 .superpowers/
+workspaces/

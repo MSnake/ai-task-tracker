@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -64,6 +65,46 @@ public class AgentProcessStarter {
                 throw new IOException("Command interrupted: " + command.get(0), e);
             }
             return Files.readString(output, StandardCharsets.UTF_8);
+        } finally {
+            Files.deleteIfExists(output);
+        }
+    }
+
+    /**
+     * Выполняет команду (хук) в каталоге с дополнительными переменными окружения без shell и возвращает её вывод. Ненулевой
+     * код выхода — {@link IOException}; по истечении {@code timeout} процесс и его потомки принудительно завершаются.
+     */
+    public String execute(List<String> command, Path workingDir, Map<String, String> env, Duration timeout) throws IOException {
+        Path output = Files.createTempFile("agent-hook-", ".txt");
+        try {
+            boolean windows = isWindows();
+            List<String> resolved = new ArrayList<>(command);
+            resolved.set(0, resolveExecutable(command.get(0), pathDirs(), windows));
+            ProcessBuilder builder = new ProcessBuilder(resolved)
+                    .directory(workingDir.toFile())
+                    .redirectErrorStream(true)
+                    .redirectOutput(output.toFile())
+                    .redirectInput(ProcessBuilder.Redirect.from(new File(windows ? "NUL" : "/dev/null")));
+            builder.environment().putAll(env);
+            Process process = builder.start();
+            try {
+                if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                    process.descendants().forEach(ProcessHandle::destroyForcibly);
+                    process.destroyForcibly();
+                    throw new IOException("Command timed out after " + timeout + ": " + command.get(0));
+                }
+            } catch (InterruptedException e) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+                process.destroyForcibly();
+                Thread.currentThread().interrupt();
+                throw new IOException("Command interrupted: " + command.get(0), e);
+            }
+            String text = Files.readString(output, StandardCharsets.UTF_8);
+            if (process.exitValue() != 0) {
+                String tail = text.length() > 500 ? text.substring(text.length() - 500) : text;
+                throw new IOException("Command " + command.get(0) + " exited with code " + process.exitValue() + ": " + tail.trim());
+            }
+            return text;
         } finally {
             Files.deleteIfExists(output);
         }

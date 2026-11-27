@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,5 +80,43 @@ class AgentProcessStarterTest {
     void testCaptureMissingCommand() {
         assertThrows(IOException.class, () -> new AgentProcessStarter().capture(
                 List.of("definitely-not-existing-command-xyz"), Duration.ofSeconds(5)));
+    }
+
+    @Test
+    @DisplayName("execute выполняет команду в каталоге с переменными окружения и возвращает вывод")
+    void testExecute() throws IOException {
+        String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Path source = Files.writeString(dir.resolve("Env.java"),
+                "public class Env { public static void main(String[] a) { System.out.println(\"KEY=\" + System.getenv(\"TASK_KEY\")"
+                        + " + \";CWD=\" + new java.io.File(\".\").getAbsoluteFile().getParentFile().getName()); } }");
+
+        String output = new AgentProcessStarter().execute(List.of(javaBin, source.toString()), dir,
+                Map.of("TASK_KEY", "TEAM-1"), Duration.ofSeconds(60));
+
+        assertTrue(output.contains("KEY=TEAM-1"));
+        assertTrue(output.contains("CWD=" + dir.getFileName()));
+    }
+
+    @Test
+    @DisplayName("execute: ненулевой код выхода -> IOException")
+    void testExecuteFailure() {
+        String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+
+        assertThrows(IOException.class, () -> new AgentProcessStarter().execute(
+                List.of(javaBin, "--definitely-no-such-option"), dir, Map.of(), Duration.ofSeconds(30)));
+    }
+
+    @Test
+    @DisplayName("execute: зависшая команда убивается по таймауту")
+    void testExecuteTimeout() throws IOException {
+        String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Path source = Files.writeString(dir.resolve("Sleep.java"),
+                "public class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(120000); } }");
+        long started = System.nanoTime();
+
+        assertThrows(IOException.class, () -> new AgentProcessStarter().execute(
+                List.of(javaBin, source.toString()), dir, Map.of(), Duration.ofSeconds(4)));
+
+        assertTrue(Duration.ofNanos(System.nanoTime() - started).toSeconds() < 30);
     }
 }
