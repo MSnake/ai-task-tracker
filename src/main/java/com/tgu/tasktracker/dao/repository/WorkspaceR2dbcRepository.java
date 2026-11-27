@@ -20,15 +20,27 @@ public interface WorkspaceR2dbcRepository extends R2dbcRepository<WorkspaceEntit
 
     Mono<Boolean> existsByCode(String code);
 
+    /**
+     * Запросы выбирают {@code tasks_count} явно: производные запросы включали бы вычисляемую колонку, которой нет в таблице.
+     */
+    String WITH_COUNT = "select w.*, (select count(*) from task t where t.workspace_id = w.id) as tasks_count from workspace w";
+
+    @Query(WITH_COUNT + " where w.code = :code")
     Mono<WorkspaceEntity> findByCode(String code);
 
-    @Query("select w.*, (select count(*) from task t where t.workspace_id = w.id) as tasks_count "
-            + "from workspace w order by w.create_time, w.id")
+    @Query(WITH_COUNT + " order by w.create_time, w.id")
     Flux<WorkspaceEntity> findAllWithTaskCount();
 
-    @Query("select w.*, (select count(*) from task t where t.workspace_id = w.id) as tasks_count "
-            + "from workspace w where w.id = :id")
+    @Override
+    @Query(WITH_COUNT + " order by w.create_time, w.id")
+    Flux<WorkspaceEntity> findAll();
+
+    @Query(WITH_COUNT + " where w.id = :id")
     Mono<WorkspaceEntity> findWithTaskCountById(UUID id);
+
+    @Override
+    @Query(WITH_COUNT + " where w.id = :id")
+    Mono<WorkspaceEntity> findById(UUID id);
 
     @Query("select count(*) from task where workspace_id = :id")
     Mono<Long> countTasks(UUID id);

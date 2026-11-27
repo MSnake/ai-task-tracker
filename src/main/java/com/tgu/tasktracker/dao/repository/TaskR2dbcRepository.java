@@ -36,6 +36,15 @@ public interface TaskR2dbcRepository extends R2dbcRepository<TaskEntity, UUID> {
     @Query("select t.id from task t join workspace w on w.id = t.workspace_id where w.code = :code and t.number = :number")
     Mono<UUID> findIdByKey(String code, long number);
 
+    /** Производные запросы не знают про вычисляемую колонку {@code workspace_code}: базовые методы переопределены. */
+    @Override
+    @Query("select t.*, w.code as workspace_code from task t join workspace w on w.id = t.workspace_id where t.id = :id")
+    Mono<TaskEntity> findById(UUID id);
+
+    @Override
+    @Query("select t.*, w.code as workspace_code from task t join workspace w on w.id = t.workspace_id order by t.create_time, t.id")
+    Flux<TaskEntity> findAll();
+
     /** Полная задача, включая данные иконки, с кодом рабочей области. */
     @Query("select t.*, w.code as workspace_code from task t join workspace w on w.id = t.workspace_id where t.id = :id")
     Mono<TaskEntity> findFullById(UUID id);

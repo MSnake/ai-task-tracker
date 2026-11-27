@@ -67,6 +67,9 @@ class TaskTrackerIntegrationTest {
     private WorkspaceEntityService workspaceService;
 
     @Autowired
+    private com.tgu.tasktracker.service.entity.TaskEntityService taskService;
+
+    @Autowired
     private TaskMcpTools mcpTools;
 
     @Autowired
@@ -237,5 +240,40 @@ class TaskTrackerIntegrationTest {
 
         boardService.deleteTask(id).block();
         StepVerifier.create(boardService.getTask(id)).expectError(NotFoundException.class).verify();
+    }
+
+    @Test
+    @DisplayName("Рабочие области: запросы с числом задач, номера, область по умолчанию, ключ задачи")
+    void testWorkspaces() {
+        com.tgu.tasktracker.dao.model.entity.WorkspaceEntity base = workspaceService.getByCode("task").block();
+        assertNotNull(base);
+        org.junit.jupiter.api.Assertions.assertTrue(base.getIsDefault());
+
+        com.tgu.tasktracker.dao.model.entity.WorkspaceEntity created = workspaceService.createWorkspace(
+                com.tgu.tasktracker.dao.model.entity.WorkspaceEntity.builder().code("it1").name("Интеграция").build()).block();
+        assertNotNull(created);
+        org.junit.jupiter.api.Assertions.assertEquals("IT1", created.getCode());
+        org.junit.jupiter.api.Assertions.assertEquals(1L, workspaceService.allocateNumber(created.getId()).block());
+        org.junit.jupiter.api.Assertions.assertEquals(2L, workspaceService.allocateNumber(created.getId()).block());
+
+        TaskEntity task = boardService.createTask(TaskEntity.builder().title("В области").workspaceId(created.getId()).build(),
+                ActorType.HUMAN).block();
+        assertNotNull(task);
+        org.junit.jupiter.api.Assertions.assertEquals(3L, task.getNumber());
+        org.junit.jupiter.api.Assertions.assertEquals(task.getId(), boardService.resolveTaskId("it1-3").block());
+        org.junit.jupiter.api.Assertions.assertEquals("IT1", taskService.getById(task.getId()).block().getWorkspaceCode());
+        org.junit.jupiter.api.Assertions.assertEquals(1L, workspaceService.getById(created.getId()).block().getTasksCount());
+        org.junit.jupiter.api.Assertions.assertEquals(2, workspaceService.findAllWithTaskCount().collectList().block().size());
+        org.junit.jupiter.api.Assertions.assertEquals(2, workspaceService.findAll().collectList().block().size());
+        org.junit.jupiter.api.Assertions.assertNotNull(workspaceService.findById(created.getId()).block());
+
+        workspaceService.updateWorkspace(created.getId(),
+                com.tgu.tasktracker.dao.model.entity.WorkspaceEntity.builder().isDefault(true).build()).block();
+        org.junit.jupiter.api.Assertions.assertFalse(workspaceService.getById(base.getId()).block().getIsDefault());
+        org.junit.jupiter.api.Assertions.assertTrue(workspaceService.getById(created.getId()).block().getIsDefault());
+
+        StepVerifier.create(workspaceService.deleteWorkspace(created.getId()))
+                .expectError(com.tgu.tasktracker.exception.ImpossibleOperationException.class).verify();
+        boardService.deleteTask(task.getId()).block();
     }
 }
