@@ -30,9 +30,10 @@ h2.cap { margin: 28px 20px 8px; font-size: 14px; color: var(--gray-text); font-w
 .run-btn { width: 44px; height: 44px; border: 0; padding: 0; border-radius: 50%; background: transparent; }
 .run-btn svg { width: 100%; height: 100%; }
 
-/* Новая кнопка «Запуски агентов» (значок списка) */
-.list-btn { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--black); background: var(--white); display: inline-flex;
-  align-items: center; justify-content: center; position: relative; cursor: pointer; margin-left: auto; }
+/* Кнопка «Запуски агентов»: значок списка и подпись, в левой части панели */
+.list-btn { height: 44px; padding: 0 16px 0 12px; border-radius: var(--radius); border: 1px solid var(--gray-line); background: var(--white);
+  display: inline-flex; align-items: center; gap: 8px; position: relative; cursor: pointer; font: inherit; font-weight: 600; }
+.list-btn:hover { background: var(--blue-soft); }
 .list-btn.is-on { background: var(--blue); }
 .list-btn svg { width: 22px; height: 22px; }
 /* Единственный цвет вне палитры: красный крест остановки */
@@ -45,7 +46,7 @@ h2.cap { margin: 28px 20px 8px; font-size: 14px; color: var(--gray-text); font-w
 .back { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .back .arrow { font-size: 18px; line-height: 1; }
 .back:hover { background: var(--blue-soft); }
-.list-btn .dot { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+.list-btn .dot { position: static;  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
   background: var(--black); color: var(--white); font-size: 12px; display: flex; align-items: center; justify-content: center; }
 
 /* Панель страницы */
@@ -130,15 +131,23 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
   </symbol>
 </svg>
 
-<!-- ============ 1. Доска: новая кнопка в верхней панели ============ -->
-<h2 class="cap">1. Верхняя панель доски: справа появляется кнопка со значком списка (бейдж — число активных запусков)</h2>
-<div class="screen" style="height:150px">
+<!-- ============ 1. Доска: кнопка «Запуски агентов» в верхней панели ============ -->
+<h2 class="cap">1. Верхняя панель доски: слева направо «Добавить задачу», значок запуска агента, «Запуски агентов» (значок списка и подпись; бейдж — число активных запусков)</h2>
+<div class="screen" style="height:360px">
   <div class="header">
     <button class="btn btn--primary">Добавить задачу</button>
     <button class="run-btn" title="Запустить агента для задач без метки Manual"><svg><use href="#robot"/></svg></button>
-    <button class="list-btn" title="Запуски агентов" aria-label="Запуски агентов"><svg><use href="#list"/></svg><span class="dot">2</span></button>
+    <button class="list-btn" title="Запуски агентов" aria-label="Запуски агентов"><svg><use href="#list"/></svg>Запуски агентов<span class="dot">2</span></button>
   </div>
-  <div class="panel" style="opacity:.55;align-items:center;justify-content:center;color:var(--gray-text)">доска (без изменений)</div>
+  <div class="panel" style="flex-direction:row;background:var(--white)">
+    <div style="flex:1;display:grid;grid-template-columns:repeat(5,1fr)">
+      <div style="padding:12px;background:var(--gray)"><b>Backlog</b><div class="muted" style="margin-top:8px">Нет задач</div></div>
+      <div style="padding:12px;background:var(--gray);border-left:1px solid var(--gray-line)"><b>Analyse</b></div>
+      <div style="padding:12px;background:var(--gray);border-left:1px solid var(--gray-line)"><b>In Progress</b></div>
+      <div style="padding:12px;background:var(--gray);border-left:1px solid var(--gray-line)"><b>Checking</b></div>
+      <div style="padding:12px;background:var(--gray);border-left:1px solid var(--gray-line)"><b>Done</b></div>
+    </div>
+  </div>
 </div>
 
 <!-- ============ 2. Страница запусков + лог ============ -->
@@ -239,7 +248,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
   <li><b>Палитра:</b> белый, серый, голубой, чёрный — как в <code>frontend/src/styles.css</code>. Статусы различаются формой, а не новым цветом: RUNNING — голубой с пульсирующей точкой, SUCCESS — серый с ✓, FAILED — чёрная рамка с ✕, STOPPED — серо-голубой с ■, «останавливается…» — пунктирная голубая рамка (<code>stop_requested=true, active=true</code>).</li>
   <li>В строке активного запуска — иконка красного крестика (маленький нарисованный от руки крестик без обводки и круга (два неровных штриха, лёгкий наклон), <code>aria-label</code> «Остановить агента»); при <code>stop_requested</code> — disabled. Красный (<code>#d92d20</code>) — единственный цвет вне палитры, используется только для остановки. В панели лога остаётся текстовая кнопка «Остановить».</li>
   <li>Клик по строке открывает лог справа (как шторка Revision), повторный клик/✕ закрывает; у активного запуска лог обновляется polling-ом.</li>
-  <li>На доске кнопка со значком списка открывает страницу запусков (бейдж — число активных запусков). На странице запусков вместо неё — кнопка «← Доска» слева в верхней панели, она видна всегда (в том числе при открытом логе) и возвращает на доску. Кнопок «Добавить задачу» и запуска агента на этой странице нет.</li>
+  <li>На доске кнопка «Запуски агентов» (значок списка и подпись, стоит слева после значка запуска агента) открывает страницу запусков (бейдж — число активных запусков). На странице запусков вместо неё — кнопка «← Доска» слева в верхней панели, она видна всегда (в том числе при открытом логе) и возвращает на доску. Кнопок «Добавить задачу» и запуска агента на этой странице нет.</li>
 </ul>
 </body>
 </html>
