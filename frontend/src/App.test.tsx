@@ -36,7 +36,7 @@ describe('App', () => {
   it('кнопка с картинкой над доской запускает агента для всех задач без Manual', async () => {
     const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
       init?.method === 'POST'
-        ? json({ pid: 1, startedAt: '2026-10-22T10:00:00Z', logFile: 'a.log' }, 202)
+        ? json({ runs: [], eligible: 1, started: 1, failed: 0, skippedByLimit: 0 })
         : json([]),
     );
     renderApp(fetchMock);
@@ -46,7 +46,7 @@ describe('App', () => {
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith('/api/v1/agent/run', expect.objectContaining({ method: 'POST' })),
     );
-    expect(await screen.findByText('Агент запущен для задач без метки Manual')).toBeInTheDocument();
+    expect(await screen.findByText('Запущено агентов: 1 из 1')).toBeInTheDocument();
   });
 
   it('показывает сообщение сервера, если агент не запущен', async () => {

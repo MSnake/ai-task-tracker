@@ -6,7 +6,7 @@ import { AgentRunsPage } from './components/AgentRunsPage';
 import { Board } from './components/Board';
 import { CreateTaskModal } from './components/CreateTaskModal';
 import { TaskModal } from './components/TaskModal';
-import { useActiveAgentRunCount, useRunAgent, useTasks } from './hooks';
+import { useActiveAgentRunCount, useRunAgent, useRunAgents, useTasks } from './hooks';
 
 type View = 'board' | 'runs';
 
@@ -14,6 +14,7 @@ type View = 'board' | 'runs';
 export function App() {
   const { data, isLoading, isError, refetch } = useTasks();
   const runAgent = useRunAgent();
+  const runAgents = useRunAgents();
   const activeRuns = useActiveAgentRunCount();
   const [view, setView] = useState<View>('board');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -35,8 +36,8 @@ export function App() {
         </button>
         <AgentRunButton
           label="Запустить агента для задач без метки Manual"
-          busy={runAgent.isPending}
-          onRun={() => runAgent.mutate(undefined)}
+          busy={runAgents.isPending}
+          onRun={() => runAgents.mutate(undefined)}
         />
         <AgentRunsButton activeCount={activeRuns} onClick={() => setView('runs')} />
       </header>

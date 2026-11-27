@@ -13,6 +13,12 @@ export interface Question {
 
 export interface Task {
   id: string;
+  /** Ключ задачи: код рабочей области и номер, например TEAM-7. */
+  key?: string | null;
+  workspaceId?: string | null;
+  workspaceCode?: string | null;
+  number?: number | null;
+  createdByAgent?: boolean | null;
   title: string;
   description?: string | null;
   status: TaskStatus;
@@ -34,6 +40,7 @@ export interface Task {
 
 export interface TaskInput {
   title: string;
+  workspaceId?: string;
   manual?: boolean;
   agent?: string;
   agentModel?: string;
@@ -50,6 +57,30 @@ export const BOARD_STATUSES: { status: TaskStatus; title: string }[] = [
   { status: 'CHECKING', title: 'Checking' },
   { status: 'DONE', title: 'Done' },
 ];
+
+/** Рабочая область: группа задач с кодом; от кода строится ключ задачи. */
+export interface Workspace {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  owner?: string | null;
+  manual: boolean;
+  isDefault: boolean;
+  tasksCount: number;
+  createTime: string;
+  lastModifyTime: string;
+}
+
+/** Данные для создания или изменения рабочей области (код при изменении игнорируется). */
+export interface WorkspaceInput {
+  code?: string;
+  name?: string;
+  description?: string;
+  owner?: string;
+  manual?: boolean;
+  isDefault?: boolean;
+}
 
 export type ArtifactType = 'FILE' | 'LINK';
 
@@ -91,6 +122,17 @@ export interface AgentRun {
   error?: string | null;
   logFile: string;
   instanceId: string;
+  /** Каталог задачи, в котором работает агент. */
+  directoryPath?: string | null;
+}
+
+/** Итог пакетного запуска агентов по задачам области или всех областей. */
+export interface BatchRunResult {
+  runs: AgentRun[];
+  eligible: number;
+  started: number;
+  failed: number;
+  skippedByLimit: number;
 }
 
 /** Фильтры списка запусков агентов. */

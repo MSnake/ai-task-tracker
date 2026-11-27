@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from './api/client';
-import type { AgentRunFilter, Task, TaskInput, TaskStatus } from './api/types';
+import type { AgentRunFilter, BatchRunResult, Task, TaskInput, TaskStatus, WorkspaceInput } from './api/types';
 import { useToast } from './components/Toast';
 
 export type IconChange =
@@ -98,14 +98,74 @@ export function useTaskActions(taskId: string) {
   };
 }
 
-/** Запуск агента: для одной задачи или (без идентификатора) для всех задач без метки Manual. */
+/** Запуск агента для одной задачи (кнопка в карточке). */
 export function useRunAgent() {
   const notify = useToast();
   return useMutation({
-    mutationFn: (taskId?: string) => (taskId ? api.runAgentForTask(taskId) : api.runAgent()),
-    onSuccess: (run) =>
-      notify(run.taskId ? 'Агент запущен для задачи' : 'Агент запущен для задач без метки Manual'),
+    mutationFn: (taskId: string) => api.runAgentForTask(taskId),
+    onSuccess: () => notify('Агент запущен для задачи'),
     onError: (error) => notify(error instanceof Error ? error.message : 'Не удалось запустить агента'),
+  });
+}
+
+/** Текст уведомления об итоге пакетного запуска. */
+function batchMessage(result: BatchRunResult): string {
+  if (result.eligible === 0) {
+    return 'Нет задач для запуска';
+  }
+  let message = `Запущено агентов: ${result.started} из ${result.eligible}`;
+  const notes: string[] = [];
+  if (result.skippedByLimit > 0) {
+    notes.push('остальные не запущены из-за лимита одновременных запусков');
+  }
+  if (result.failed > 0) {
+    notes.push(`не удалось запустить: ${result.failed}`);
+  }
+  if (notes.length > 0) {
+    message += ` (${notes.join('; ')})`;
+  }
+  return message;
+}
+
+/** Пакетный запуск агентов: по задачам области (код) или всех областей (без кода). */
+export function useRunAgents() {
+  const notify = useToast();
+  return useMutation({
+    mutationFn: (workspaceCode?: string) => api.runAgents(workspaceCode),
+    onSuccess: (result) => notify(batchMessage(result)),
+    onError: (error) => notify(error instanceof Error ? error.message : 'Не удалось запустить агентов'),
+  });
+}
+
+export const WORKSPACES_KEY = ['workspaces'] as const;
+
+export function useWorkspaces() {
+  return useQuery({ queryKey: WORKSPACES_KEY, queryFn: api.listWorkspaces, refetchInterval: 15_000 });
+}
+
+/** Создание или изменение рабочей области; обновляются области и задачи (счётчики, ключи). */
+export function useSaveWorkspace() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: WorkspaceInput }) =>
+      id ? api.updateWorkspace(id, input) : api.createWorkspace(input),
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: WORKSPACES_KEY });
+      client.invalidateQueries({ queryKey: TASKS_KEY });
+    },
+  });
+}
+
+export function useDeleteWorkspace() {
+  const client = useQueryClient();
+  const notify = useToast();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteWorkspace(id),
+    onError: (error) => notify(error instanceof Error ? error.message : 'Не удалось удалить рабочую область'),
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: WORKSPACES_KEY });
+      client.invalidateQueries({ queryKey: TASKS_KEY });
+    },
   });
 }
 

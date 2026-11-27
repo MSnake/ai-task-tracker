@@ -1,4 +1,17 @@
-import type { AgentInfo, AgentModel, AgentRun, AgentRunFilter, Artifact, Question, Task, TaskInput, TaskStatus } from './types';
+import type {
+  AgentInfo,
+  AgentModel,
+  AgentRun,
+  AgentRunFilter,
+  Artifact,
+  BatchRunResult,
+  Question,
+  Task,
+  TaskInput,
+  TaskStatus,
+  Workspace,
+  WorkspaceInput,
+} from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -10,6 +23,7 @@ export class ApiError extends Error {
 }
 
 const BASE = '/api/v1/task';
+const WORKSPACE_BASE = '/api/v1/workspace';
 
 async function send(url: string, init?: RequestInit): Promise<Response> {
   let response: Response;
@@ -80,10 +94,21 @@ export const api = {
   deleteArtifact: (taskId: string, id: string) =>
     request<void>(`${BASE}/${taskId}/artifact/${id}`, { method: 'DELETE' }),
 
+  listWorkspaces: () => request<Workspace[]>(WORKSPACE_BASE),
+  createWorkspace: (input: WorkspaceInput) => request<Workspace>(WORKSPACE_BASE, json('POST', input)),
+  updateWorkspace: (id: string, input: WorkspaceInput) =>
+    request<Workspace>(`${WORKSPACE_BASE}/${id}`, json('PUT', input)),
+  deleteWorkspace: (id: string) => request<void>(`${WORKSPACE_BASE}/${id}`, { method: 'DELETE' }),
+
   listAgents: () => request<AgentInfo[]>('/api/v1/agent'),
   listAgentModels: (agentId: string) =>
     request<AgentModel[]>('/api/v1/agent/' + encodeURIComponent(agentId) + '/model'),
-  runAgent: () => request<AgentRun>('/api/v1/agent/run', { method: 'POST' }),
+  /** Пакетный запуск: по агенту на подходящую задачу области (код) или всех областей (без кода). */
+  runAgents: (workspaceCode?: string) =>
+    request<BatchRunResult>(
+      '/api/v1/agent/run' + (workspaceCode ? '?workspaceCode=' + encodeURIComponent(workspaceCode) : ''),
+      { method: 'POST' },
+    ),
   runAgentForTask: (taskId: string) => request<AgentRun>(`${BASE}/${taskId}/agent/run`, { method: 'POST' }),
 
   listAgentRuns: (filter: AgentRunFilter = {}) => {

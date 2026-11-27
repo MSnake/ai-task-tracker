@@ -1,8 +1,12 @@
-import type { AgentRun, Question, Task } from '../api/types';
+import type { AgentRun, Question, Task, Workspace } from '../api/types';
 
 export function makeTask(overrides: Partial<Task> = {}): Task {
   return {
     id: 't1',
+    key: 'TEAM-1',
+    workspaceId: 'w1',
+    workspaceCode: 'TEAM',
+    number: 1,
     title: 'Подготовить отчёт',
     description: 'Собрать метрики',
     status: 'BACKLOG',
@@ -11,6 +15,22 @@ export function makeTask(overrides: Partial<Task> = {}): Task {
     lastModifyTime: '2026-10-21T10:00:00Z',
     questionsCount: 0,
     unansweredQuestionsCount: 0,
+    ...overrides,
+  };
+}
+
+export function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
+  return {
+    id: 'w1',
+    code: 'TEAM',
+    name: 'Команда разработки',
+    description: 'Основной продукт',
+    owner: null,
+    manual: false,
+    isDefault: false,
+    tasksCount: 0,
+    createTime: '2026-11-27T10:00:00Z',
+    lastModifyTime: '2026-11-27T10:00:00Z',
     ...overrides,
   };
 }
@@ -44,6 +64,7 @@ export function makeRun(overrides: Partial<AgentRun> = {}): AgentRun {
     error: null,
     logFile: 'logs/agent/agent-t1.log',
     instanceId: 'host-a:8080',
+    directoryPath: null,
     ...overrides,
   };
 }
