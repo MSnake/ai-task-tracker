@@ -68,6 +68,135 @@ textarea:focus-visible,
   gap: 16px;
 }
 
+/* Главная страница: боковая панель областей и основная часть */
+.app__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 14px;
+}
+
+.app__main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.app__title {
+  margin: 0 0 0 auto;
+  font-size: 20px;
+}
+
+.side {
+  display: flex;
+  flex: none;
+  width: 220px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+}
+
+.side__title {
+  margin: 4px 6px 6px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gray-text);
+}
+
+.side__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.side__item:hover,
+.side__item--sel {
+  background: var(--blue-soft);
+}
+
+.side__item--sel {
+  font-weight: 600;
+}
+
+.side__name small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gray-text);
+}
+
+.side__star {
+  color: var(--blue-strong);
+}
+
+.side__star--off {
+  color: var(--gray-text);
+}
+
+.side__count {
+  min-width: 26px;
+  margin-left: auto;
+  padding: 1px 8px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 400;
+  background: var(--white);
+  border: 1px solid var(--gray-line);
+  border-radius: 999px;
+}
+
+.side__manage {
+  margin-top: auto;
+  padding: 10px 10px 4px;
+  border: 0;
+  border-top: 1px solid var(--gray-line);
+  background: transparent;
+  text-align: left;
+  font-weight: 600;
+  color: var(--blue-strong);
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .app__body {
+    flex-direction: column;
+  }
+
+  .side {
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+  }
+
+  .side__title,
+  .side__name small {
+    display: none;
+  }
+
+  .side__manage {
+    margin: 0 0 0 auto;
+    padding: 8px 10px;
+    border-top: 0;
+    white-space: nowrap;
+  }
+}
+
 /* Кнопки */
 .btn {
   border: 1px solid transparent;
