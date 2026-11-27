@@ -530,4 +530,19 @@ class AgentLaunchServiceTest {
 
         StepVerifier.create(service.runBatch("NOPE")).expectError(NotFoundException.class).verify();
     }
+
+    @Test
+    @DisplayName("В задание подставляется абсолютный путь руководства для агента")
+    @SuppressWarnings("unchecked")
+    void testGuidePathInPrompt() throws IOException {
+        properties.getAgent().setGuidePath("docs/agent-guide.md");
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        String prompt = command.getValue().get(2);
+        assertTrue(prompt.contains(Path.of("docs/agent-guide.md").toAbsolutePath().toString()));
+        assertTrue(!prompt.contains("{guidePath}"));
+    }
 }

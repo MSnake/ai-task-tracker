@@ -47,6 +47,7 @@ public class AgentLaunchService {
     private static final String TASK_PLACEHOLDER = "{taskId}";
     private static final String MODEL_PLACEHOLDER = "{model}";
     private static final String KEY_PLACEHOLDER = "{taskKey}";
+    private static final String GUIDE_PLACEHOLDER = "{guidePath}";
 
     /** Сколько агентов стартует одновременно при пакетном запуске (хуки создания каталога могут быть долгими). */
     private static final int BATCH_PARALLELISM = 4;
@@ -128,7 +129,8 @@ public class AgentLaunchService {
     private Mono<AgentRunEntity> launchForTask(TaskEntity task) {
         String prompt = properties.getAgent().getTaskPrompt()
                 .replace(TASK_PLACEHOLDER, task.getId().toString())
-                .replace(KEY_PLACEHOLDER, TaskKeyUtils.format(task.getWorkspaceCode(), task.getNumber()));
+                .replace(KEY_PLACEHOLDER, TaskKeyUtils.format(task.getWorkspaceCode(), task.getNumber()))
+                .replace(GUIDE_PLACEHOLDER, Path.of(properties.getAgent().getGuidePath()).toAbsolutePath().toString());
         return Mono.fromCallable(() -> prepare(task, prompt))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(plan -> runService.register(plan.run())

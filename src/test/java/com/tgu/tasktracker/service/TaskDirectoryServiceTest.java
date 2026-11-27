@@ -166,6 +166,73 @@ class TaskDirectoryServiceTest {
     }
 
     @Nested
+    @DisplayName("Шаблон каталога (файлы для агента)")
+    class Template {
+
+        @TempDir
+        Path template;
+
+        private void givenTemplate() throws IOException {
+            Files.writeString(template.resolve("opencode.json"), "{\"mcp\":{}}");
+            Files.createDirectories(template.resolve("docs"));
+            Files.writeString(template.resolve("docs").resolve("note.md"), "note");
+            properties.getAgent().getTaskDir().setTemplateDir(template.toString());
+        }
+
+        @Test
+        @DisplayName("Файлы шаблона копируются в каталог задачи, вложенные каталоги тоже")
+        void testCopied() throws IOException {
+            givenTemplate();
+
+            Path dir = service.prepare(task()).block();
+
+            assertEquals("{\"mcp\":{}}", Files.readString(dir.resolve("opencode.json")));
+            assertEquals("note", Files.readString(dir.resolve("docs").resolve("note.md")));
+        }
+
+        @Test
+        @DisplayName("Существующие файлы не перезаписываются; недостающие дозаполняются при повторной подготовке")
+        void testNotOverwritten() throws IOException {
+            givenTemplate();
+            Path dir = service.prepare(task()).block();
+            Files.writeString(dir.resolve("opencode.json"), "custom");
+            Files.delete(dir.resolve("docs").resolve("note.md"));
+
+            service.prepare(task()).block();
+
+            assertEquals("custom", Files.readString(dir.resolve("opencode.json")));
+            assertEquals("note", Files.readString(dir.resolve("docs").resolve("note.md")));
+        }
+
+        @Test
+        @DisplayName("Шаблон копируется после after_create: хук видит пустой каталог (git clone в непустой не работает)")
+        void testAfterCreateSeesEmptyDirectory() throws IOException {
+            givenTemplate();
+            hooks().setAfterCreate(List.of("clone"));
+            when(starter.execute(eq(List.of("clone")), any(), any(), any())).thenAnswer(invocation -> {
+                try (var entries = Files.list((Path) invocation.getArgument(1))) {
+                    assertEquals(0, entries.count());
+                }
+                return "";
+            });
+
+            Path dir = service.prepare(task()).block();
+
+            assertTrue(Files.exists(dir.resolve("opencode.json")));
+        }
+
+        @Test
+        @DisplayName("Нет каталога шаблона или он не задан — каталог задачи просто создаётся")
+        void testMissingTemplate() throws IOException {
+            properties.getAgent().getTaskDir().setTemplateDir(template.resolve("nope").toString());
+            assertTrue(Files.isDirectory(service.prepare(task()).block()));
+
+            properties.getAgent().getTaskDir().setTemplateDir("");
+            assertTrue(Files.isDirectory(service.prepare(task()).block()));
+        }
+    }
+
+    @Nested
     @DisplayName("После запуска и очистка")
     class AfterRunAndRemove {
 

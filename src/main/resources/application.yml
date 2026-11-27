@@ -83,6 +83,8 @@ app:
     # плейсхолдеры {taskKey}, {workspaceCode}, {directory}; в окружение передаются TASK_KEY и WORKSPACE_CODE
     task-dir:
       root: workspaces
+      # файлы для агента (opencode.json с MCP-сервером трекера и т. п.) копируются в каталог задачи после after-create
+      template-dir: agent-template
       hook-timeout: PT5M
       hooks:
         # пример: клонировать репозиторий проекта в каталог задачи и создать ветку задачи

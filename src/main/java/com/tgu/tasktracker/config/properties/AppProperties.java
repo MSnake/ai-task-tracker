@@ -109,9 +109,12 @@ public class AppProperties {
         /** Максимум одновременно активных запусков агентов (учитывает все экземпляры backend); действует на пакетный запуск. */
         private int maxConcurrent = 10;
 
-        /** Задание агенту для одной задачи; {taskKey} — ключ задачи (TEAM-1), {taskId} — её UUID. */
+        /** Файл руководства для агента; в задании подставляется как абсолютный путь ({guidePath}), так как каталог задачи пуст. */
+        private String guidePath = "docs/agent-guide.md";
+
+        /** Задание агенту для одной задачи; {taskKey} — ключ задачи (TEAM-1), {taskId} — её UUID, {guidePath} — путь руководства. */
         private String taskPrompt = "Работай над задачей {taskKey} (UUID {taskId}) в трекере задач через MCP-сервер task-tracker. "
-                + "Сначала вызови get_task, соблюдай docs/agent-guide.md. Если у задачи метка Manual - ничего не делай.";
+                + "Сначала вызови get_task, соблюдай руководство {guidePath}. Если у задачи метка Manual - ничего не делай.";
 
     }
 
@@ -124,6 +127,12 @@ public class AppProperties {
 
         /** Корень каталогов задач; на нескольких экземплярах backend должен быть общим томом. */
         private String root = "workspaces";
+
+        /**
+         * Каталог шаблона: его файлы (например, {@code opencode.json} с подключением MCP-сервера трекера) копируются в каталог
+         * задачи после {@code after_create}; существующие файлы не перезаписываются. Пусто или нет каталога — не копируется.
+         */
+        private String templateDir = "agent-template";
 
         /** Максимальное время выполнения одного хука. */
         private Duration hookTimeout = Duration.ofMinutes(5);

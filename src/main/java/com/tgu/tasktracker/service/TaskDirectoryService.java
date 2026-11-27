@@ -85,6 +85,7 @@ public class TaskDirectoryService {
                     throw e;
                 }
             }
+            copyTemplate(directory);
             runHook("before_run", properties.getAgent().getTaskDir().getHooks().getBeforeRun(), task, directory);
             return directory;
         }).subscribeOn(Schedulers.boundedElastic())
@@ -132,6 +133,38 @@ public class TaskDirectoryService {
                 log.warn("Не удалось удалить каталог задачи {}: {}", keyOf(task), e.getMessage());
             }
         }).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
+     * Копирует файлы шаблона ({@code app.agent.task-dir.template-dir}) в каталог задачи, не перезаписывая существующие.
+     * Выполняется после {@code after_create}, чтобы хук (например, {@code git clone}) видел пустой каталог.
+     */
+    private void copyTemplate(Path directory) throws IOException {
+        String templateDir = properties.getAgent().getTaskDir().getTemplateDir();
+        if (Objects.isNull(templateDir) || templateDir.isBlank()) {
+            return;
+        }
+        Path source = Path.of(templateDir).toAbsolutePath().normalize();
+        if (!Files.isDirectory(source)) {
+            log.warn("Каталог шаблона {} не найден: файлы агенту не копируются", source);
+            return;
+        }
+        Files.walkFileTree(source, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                Files.createDirectories(directory.resolve(source.relativize(dir).toString()));
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Path target = directory.resolve(source.relativize(file).toString());
+                if (!Files.exists(target)) {
+                    Files.copy(file, target);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     private void runHook(String name, List<String> command, TaskEntity task, Path directory) throws IOException {
