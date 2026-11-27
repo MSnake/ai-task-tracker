@@ -12,6 +12,7 @@ import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
+import com.tgu.tasktracker.utils.TaskKeyUtils;
 
 import org.springframework.stereotype.Service;
 
@@ -42,12 +43,12 @@ public class AgentRunService {
     public Flux<AgentRunView> list(UUID taskId, AgentRunStatus status, Boolean active) {
         return Mono.zip(titles(), runService.search(taskId, status, active).collectList())
                 .flatMapMany(tuple -> Flux.fromIterable(tuple.getT2().stream()
-                        .map(run -> new AgentRunView(run, title(tuple.getT1(), run))).toList()));
+                        .map(run -> view(tuple.getT1(), run)).toList()));
     }
 
     public Mono<AgentRunView> get(UUID id) {
         return Mono.zip(titles(), runService.getById(id))
-                .map(tuple -> new AgentRunView(tuple.getT2(), title(tuple.getT1(), tuple.getT2())));
+                .map(tuple -> view(tuple.getT1(), tuple.getT2()));
     }
 
     /**
@@ -83,11 +84,17 @@ public class AgentRunService {
         return runService.requestStop(id).then();
     }
 
-    private Mono<Map<UUID, String>> titles() {
-        return taskService.findAllLight(null).collectMap(TaskEntity::getId, TaskEntity::getTitle, HashMap::new);
+    private Mono<Map<UUID, TaskEntity>> titles() {
+        return taskService.findAllLight(null).collectMap(TaskEntity::getId, task -> task, HashMap::new);
     }
 
-    private static String title(Map<UUID, String> titles, AgentRunEntity run) {
-        return Objects.isNull(run.getTaskId()) ? null : titles.get(run.getTaskId());
+    private static AgentRunView view(Map<UUID, TaskEntity> tasks, AgentRunEntity run) {
+        TaskEntity task = Objects.isNull(run.getTaskId()) ? null : tasks.get(run.getTaskId());
+        if (Objects.isNull(task)) {
+            return new AgentRunView(run, null, null);
+        }
+        String key = Objects.isNull(task.getWorkspaceCode()) || Objects.isNull(task.getNumber())
+                ? null : TaskKeyUtils.format(task.getWorkspaceCode(), task.getNumber());
+        return new AgentRunView(run, task.getTitle(), key);
     }
 }

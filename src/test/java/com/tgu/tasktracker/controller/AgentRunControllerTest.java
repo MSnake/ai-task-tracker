@@ -44,7 +44,7 @@ class AgentRunControllerTest {
     private AgentLogService logService;
 
     private AgentRunView view(AgentRunStatus status, boolean active) {
-        return new AgentRunView(createTestRun(status, active), "Подготовить отчёт");
+        return new AgentRunView(createTestRun(status, active), "Подготовить отчёт", "TEAM-1");
     }
 
     @Test
@@ -58,6 +58,7 @@ class AgentRunControllerTest {
                 .jsonPath("$[0].id").isEqualTo(RUN_ID.toString())
                 .jsonPath("$[0].taskId").isEqualTo(TASK_ID.toString())
                 .jsonPath("$[0].taskTitle").isEqualTo("Подготовить отчёт")
+                .jsonPath("$[0].taskKey").isEqualTo("TEAM-1")
                 .jsonPath("$[0].status").isEqualTo("RUNNING")
                 .jsonPath("$[0].active").isEqualTo(true)
                 .jsonPath("$[0].stopRequested").isEqualTo(false);

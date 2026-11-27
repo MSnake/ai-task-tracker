@@ -23,6 +23,7 @@ public class AgentRunResultMapper {
     public AgentRunResponseDto viewToResponseDto(AgentRunView view) {
         AgentRunResponseDto dto = runMapper.entityToResponseDto(view.run());
         dto.setTaskTitle(view.taskTitle());
+        dto.setTaskKey(view.taskKey());
         return dto;
     }
 }

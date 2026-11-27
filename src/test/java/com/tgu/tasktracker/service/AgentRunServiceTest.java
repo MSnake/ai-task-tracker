@@ -67,8 +67,8 @@ class AgentRunServiceTest {
 
         StepVerifier.create(service.list(null, null, true))
                 .expectNextMatches(view -> view.run().getTaskId().equals(TASK_ID)
-                        && "Подготовить отчёт".equals(view.taskTitle()))
-                .expectNextMatches(view -> view.run().getTaskId() == null && view.taskTitle() == null)
+                        && "Подготовить отчёт".equals(view.taskTitle()) && "TEAM-1".equals(view.taskKey()))
+                .expectNextMatches(view -> view.run().getTaskId() == null && view.taskTitle() == null && view.taskKey() == null)
                 .verifyComplete();
     }
 
@@ -147,7 +147,7 @@ class AgentRunServiceTest {
         when(runService.getById(RUN_ID)).thenReturn(Mono.just(active()));
 
         StepVerifier.create(service.get(RUN_ID))
-                .expectNextMatches(view -> "Подготовить отчёт".equals(view.taskTitle()))
+                .expectNextMatches(view -> "Подготовить отчёт".equals(view.taskTitle()) && "TEAM-1".equals(view.taskKey()))
                 .verifyComplete();
     }
 }
