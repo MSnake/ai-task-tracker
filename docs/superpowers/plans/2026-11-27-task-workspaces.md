@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 21, Spring Boot 3.5 (WebFlux, R2DBC), Liquibase, MapStruct, Spring AI MCP; React 19 + TypeScript + Vite, TanStack Query, Vitest.
 
-**Spec:** `docs/superpowers/specs/2026-11-27-task-workspaces-design.md` (требования — п. 36–41 в `docs/tasks/2026-10-21-ai-task-tracker.md`, макет — `docs/uix/workspaces.html`). Исполнитель читает оба.
+**Spec:** `docs/superpowers/specs/2026-11-27-task-workspaces-design.md` (требования — п. 36–41 в `docs/tasks/2026-10-21-ai-task-tracker.md`, макет — `docs/specification/uix/workspaces.html`). Исполнитель читает оба.
 
 ## Global Constraints
 
@@ -263,7 +263,7 @@ Frontend (`frontend/src/`): `api/types.ts`, `api/client.ts`, `hooks.ts`, `test/f
 - Produces:
   - `WorkspaceSidebar({ workspaces, tasks, selected, onSelect, onManage })`, где `selected: string | 'all'` (`'all'` = общая доска, иначе `workspace.code`); счётчики считаются по `tasks`; ★ у `isDefault`; кнопка «Управление областями».
   - `App.tsx`: выбранная область = `?workspace=` из адреса, иначе область с `isDefault`, иначе `all`; смена выбора обновляет адрес через `history.replaceState` (без роутера); доска получает `tasks.filter(workspaceCode)`; заголовок справа в шапке — название области или «Все задачи»; шапка слева направо: «Добавить задачу», значок запуска агента, «Запуски агентов». Параметр с неизвестным кодом → область по умолчанию.
-  - Стили по макету `docs/uix/workspaces.html` (классы `.side`, `.item`, `.item--sel`, `.layout`); боковая панель сворачивается на узком экране (`@media (max-width: 900px)` — над доской, в строку).
+  - Стили по макету `docs/specification/uix/workspaces.html` (классы `.side`, `.item`, `.item--sel`, `.layout`); боковая панель сворачивается на узком экране (`@media (max-width: 900px)` — над доской, в строку).
 
 - [ ] **Step 1: Тесты `WorkspaceSidebar.test.tsx`:** рендерит «Все задачи» и области со счётчиками; ★ только у области по умолчанию; клик вызывает `onSelect('TEAM')` / `onSelect('all')`; выбранный пункт имеет `item--sel` и `aria-current`; «Управление областями» вызывает `onManage`.
 - [ ] **Step 2: Тесты `App.test.tsx`:** при открытии без параметра выбрана область по умолчанию и видны только её задачи; `?workspace=TEAMCVSI` выбирает её; `?workspace=NOPE` → область по умолчанию; клик «Все задачи» показывает задачи всех областей и меняет адрес на без параметра/`?workspace=all`.
@@ -324,7 +324,7 @@ Frontend (`frontend/src/`): `api/types.ts`, `api/client.ts`, `hooks.ts`, `test/f
 
 - [ ] **Step 1: Тесты `WorkspaceForm.test.tsx`:** при создании код вводится и приводится к верхнему регистру, при изменении поле кода `disabled`; поле «Владелец» всегда `disabled`; без названия отправка заблокирована; код вне формата показывает ошибку и не отправляется.
 - [ ] **Step 2: Тесты `WorkspacesPage.test.tsx`:** показывает строки и ★; создание вызывает `createWorkspace`; изменение вызывает `updateWorkspace` без `code`; корзина `disabled` у области с задачами и у области по умолчанию; удаление пустой области требует подтверждения; ошибка 409 показывается в уведомлении.
-- [ ] **Step 3: Запустить** — FAIL. **Step 4: Реализовать** по макету (экраны 3–4 `docs/uix/workspaces.html`). **Step 5:** `npm test -- --run && npm run build` — PASS.
+- [ ] **Step 3: Запустить** — FAIL. **Step 4: Реализовать** по макету (экраны 3–4 `docs/specification/uix/workspaces.html`). **Step 5:** `npm test -- --run && npm run build` — PASS.
 - [ ] **Step 6: Commit** `Add workspaces management page`.
 
 ---

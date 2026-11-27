@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 21, Spring Boot 3.5 (WebFlux, R2DBC PostgreSQL, Liquibase, `@Scheduled`), MapStruct, Lombok, JUnit 5 + Mockito + StepVerifier + WebTestClient, Testcontainers; React + TypeScript + Vite, TanStack Query, Vitest.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-agent-runs-design.md`, требования — `docs/tasks/2026-10-21-ai-task-tracker.md` (п. 32–35, критерии приёмки), макет — `docs/uix/agent-runs.html` (открыть в браузере).
+**Spec:** `docs/superpowers/specs/2026-11-26-agent-runs-design.md`, требования — `docs/tasks/2026-10-21-ai-task-tracker.md` (п. 32–35, критерии приёмки), макет — `docs/specification/uix/agent-runs.html` (открыть в браузере).
 
 ## Global Constraints
 
@@ -265,8 +265,8 @@ Docs: Modify `README.md`.
 ### Task 9: Frontend — страница запусков, лог, переключение вида
 
 **Files:**
-- Create: `assets/runs-list.svg` (значок списка из `docs/uix/agent-runs.html`, `#list`), `components/StopCross.tsx`, `components/AgentRunStatusBadge.tsx`, `components/AgentRunsButton.tsx`, `components/AgentRunsPage.tsx`, `components/AgentRunLog.tsx`
-- Modify: `App.tsx`, `components/ConfirmDialog.tsx` (необязательные пропсы `confirmLabel = 'Удалить'`), `styles.css` (стили и `--danger: #d92d20` — скопировать из `docs/uix/agent-runs.html`: `.panel`, `.pill`, `.st--*`, `.stop-icon`, `.back`, `.list-btn`, `.log*`)
+- Create: `assets/runs-list.svg` (значок списка из `docs/specification/uix/agent-runs.html`, `#list`), `components/StopCross.tsx`, `components/AgentRunStatusBadge.tsx`, `components/AgentRunsButton.tsx`, `components/AgentRunsPage.tsx`, `components/AgentRunLog.tsx`
+- Modify: `App.tsx`, `components/ConfirmDialog.tsx` (необязательные пропсы `confirmLabel = 'Удалить'`), `styles.css` (стили и `--danger: #d92d20` — скопировать из `docs/specification/uix/agent-runs.html`: `.panel`, `.pill`, `.st--*`, `.stop-icon`, `.back`, `.list-btn`, `.log*`)
 - Test: `components/AgentRunsPage.test.tsx`, `components/AgentRunLog.test.tsx`, `components/AgentRunStatusBadge.test.tsx`, дополнить `App.test.tsx`
 
 **Interfaces:**
@@ -285,7 +285,7 @@ Docs: Modify `README.md`.
   - `AgentRunLog`: показывает текст лога; для неактивного запуска нет кнопки остановки и нет повторных запросов.
   - `App`: кнопка «Запуски агентов» с бейджем числа активных → страница; на странице нет кнопок «Добавить задачу» и «Запустить агента для задач без метки Manual», есть «Вернуться к доске»; клик по ней (в том числе при открытом логе) возвращает доску.
 - [ ] **Step 2: Run:** `cd frontend && npx vitest run` — Expected: FAIL.
-- [ ] **Step 3: Implement** по макету `docs/uix/agent-runs.html` (сверять внешний вид в браузере).
+- [ ] **Step 3: Implement** по макету `docs/specification/uix/agent-runs.html` (сверять внешний вид в браузере).
 - [ ] **Step 4: Run:** `cd frontend && npm test && npm run build` — Expected: PASS и сборка без ошибок типов.
 - [ ] **Step 5: Commit:** `git add -A frontend/src && git commit -m "Add agent runs page with log and stop"`
 
@@ -298,7 +298,7 @@ Docs: Modify `README.md`.
 
 - [ ] **Step 1: Update README** по описанному выше.
 - [ ] **Step 2: Run full verification:** `./gradlew build` — Expected: BUILD SUCCESSFUL; `cd frontend && npm ci && npm test && npm run build` — Expected: все тесты проходят.
-- [ ] **Step 3: Manual check** (docker compose up postgres, `./gradlew bootRun`, `npm run dev`): запустить агента на двух задачах → страница запусков показывает две строки `RUNNING`; повторный запуск той же задачи → 409; крестик в строке → подтверждение → `STOPPED`, `active=false`, процесс завершён; лог открывается и обновляется; для зависшего запуска (установить `APP_AGENT_IDLE_TIMEOUT=PT1M`, процесс без вывода) через ≈1 мин статус `STOPPED` с причиной. Сверить вид с `docs/uix/agent-runs.html`.
+- [ ] **Step 3: Manual check** (docker compose up postgres, `./gradlew bootRun`, `npm run dev`): запустить агента на двух задачах → страница запусков показывает две строки `RUNNING`; повторный запуск той же задачи → 409; крестик в строке → подтверждение → `STOPPED`, `active=false`, процесс завершён; лог открывается и обновляется; для зависшего запуска (установить `APP_AGENT_IDLE_TIMEOUT=PT1M`, процесс без вывода) через ≈1 мин статус `STOPPED` с причиной. Сверить вид с `docs/specification/uix/agent-runs.html`.
 - [ ] **Step 4: Commit:** `git add -A README.md && git commit -m "Document agent runs and multi-instance setup"`
 
 ---

@@ -10,6 +10,7 @@
 
 - `src/` — backend: Java 21, Spring Boot 3.5 (WebFlux), R2DBC + PostgreSQL, Liquibase, MapStruct, Spring AI MCP Server.
 - `frontend/` — React + TypeScript + Vite, `@dnd-kit/core`, TanStack Query.
+- `docs/specification/ai-task-tracker-spec.md` — спецификация проекта (требования, критерии приёмки, дизайн); макеты экранов — `docs/specification/uix/`.
 - `docs/agent-guide.md` — инструкция для агентов (подключение к MCP, алгоритм вопроса человеку).
 - `docker-compose.yml` — PostgreSQL для локального запуска.
 
