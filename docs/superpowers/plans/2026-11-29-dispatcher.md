@@ -169,7 +169,7 @@
 
 - [ ] **Step 1: Тесты:** клиент вызывает `GET /api/v1/agent/dispatcher` и `POST /api/v1/agent/run/stop-all`; на странице запусков при `enabled=true` виден индикатор «Автозапуск включён», при `false` — нет; кнопка «Остановить всех» видна, только если есть активные запуски, открывает диалог подтверждения (как у `StopCross`, используйте тот же компонент подтверждения), после подтверждения вызывается `stopAllAgentRuns`.
 - [ ] **Step 2: Запустить** `cd frontend && npm test` — FAIL.
-- [ ] **Step 3: Реализовать** типы, клиент, хуки, кнопку и индикатор на `AgentRunsPage`.
+- [ ] **Step 3: Реализовать** типы, клиент, хуки, крестик в заголовке и индикатор на `AgentRunsPage`.
 - [ ] **Step 4: Запустить** `cd frontend && npm test && npm run build` — PASS.
 - [ ] **Step 5: Commit** `Add stop-all button and dispatcher indicator`.
 
