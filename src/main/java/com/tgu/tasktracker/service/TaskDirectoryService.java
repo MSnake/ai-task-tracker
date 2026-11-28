@@ -14,6 +14,7 @@ import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.ValidationException;
+import com.tgu.tasktracker.service.workflow.WorkflowService;
 import com.tgu.tasktracker.utils.TaskKeyUtils;
 import com.tgu.tasktracker.utils.validator.WorkspaceValidator;
 
@@ -39,6 +40,7 @@ public class TaskDirectoryService {
 
     private final AppProperties properties;
     private final AgentProcessStarter starter;
+    private final WorkflowService workflowService;
 
     /**
      * Путь каталога {@code root/КОД/КОД-НОМЕР}; код области должен соответствовать формату, путь обязан остаться внутри корня,
@@ -79,14 +81,14 @@ public class TaskDirectoryService {
             Files.createDirectories(directory);
             if (created) {
                 try {
-                    runHook("after_create", properties.getAgent().getTaskDir().getHooks().getAfterCreate(), task, directory);
+                    runHook("after_create", workflowService.current().hooks().getAfterCreate(), task, directory);
                 } catch (IOException | RuntimeException e) {
                     deleteQuietly(directory);
                     throw e;
                 }
             }
             copyTemplate(directory);
-            runHook("before_run", properties.getAgent().getTaskDir().getHooks().getBeforeRun(), task, directory);
+            runHook("before_run", workflowService.current().hooks().getBeforeRun(), task, directory);
             return directory;
         }).subscribeOn(Schedulers.boundedElastic())
                 .onErrorMap(IOException.class, e -> new ImpossibleOperationException(
@@ -105,7 +107,7 @@ public class TaskDirectoryService {
                 return;
             }
             try {
-                runHook("after_run", properties.getAgent().getTaskDir().getHooks().getAfterRun(), task, directory);
+                runHook("after_run", workflowService.currentLenient().hooks().getAfterRun(), task, directory);
             } catch (IOException e) {
                 log.warn("Хук after_run задачи {} завершился с ошибкой: {}", keyOf(task), e.getMessage());
             }
@@ -122,7 +124,7 @@ public class TaskDirectoryService {
                 return;
             }
             try {
-                runHook("before_remove", properties.getAgent().getTaskDir().getHooks().getBeforeRemove(), task, directory);
+                runHook("before_remove", workflowService.currentLenient().hooks().getBeforeRemove(), task, directory);
             } catch (IOException e) {
                 log.warn("Хук before_remove задачи {} завершился с ошибкой: {}", keyOf(task), e.getMessage());
             }
@@ -179,7 +181,7 @@ public class TaskDirectoryService {
                 .toList();
         log.info("Хук {} задачи {}: {}", name, key, resolved.get(0));
         starter.execute(resolved, directory, Map.of("TASK_KEY", key, "WORKSPACE_CODE", task.getWorkspaceCode()),
-                properties.getAgent().getTaskDir().getHookTimeout());
+                workflowService.currentLenient().hookTimeout());
     }
 
     private String keyOf(TaskEntity task) {

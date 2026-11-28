@@ -25,6 +25,7 @@ import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.ValidationException;
+import com.tgu.tasktracker.service.workflow.WorkflowService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,7 +50,8 @@ class TaskDirectoryServiceTest {
     void setUp() throws IOException {
         properties.getAgent().getTaskDir().setRoot(root.toString());
         when(starter.execute(any(), any(), any(), any())).thenReturn("");
-        service = new TaskDirectoryService(properties, starter);
+        properties.getAgent().setWorkflowFile(root.resolve("no-such-workflow.md").toString());
+        service = new TaskDirectoryService(properties, starter, new WorkflowService(properties));
     }
 
     private AppProperties.Hooks hooks() {
@@ -109,6 +111,18 @@ class TaskDirectoryServiceTest {
             assertEquals("TEAM-1", env.getAllValues().get(0).get("TASK_KEY"));
             assertEquals("TEAM", env.getAllValues().get(0).get("WORKSPACE_CODE"));
             assertEquals(List.of("prepare.sh", "TEAM-1"), command.getAllValues().get(1));
+        }
+
+        @Test
+        @DisplayName("Хуки и таймаут берутся из WORKFLOW.md")
+        void testHooksFromWorkflowFile() throws IOException {
+            Path workflow = root.resolve("WORKFLOW.md");
+            Files.writeString(workflow, "---\nhook-timeout: PT1M\nhooks:\n  before-run: [from-file, \"{taskKey}\"]\n---\n");
+            properties.getAgent().setWorkflowFile(workflow.toString());
+
+            Path dir = service.prepare(task()).block();
+
+            verify(starter).execute(eq(List.of("from-file", "TEAM-1")), eq(dir), any(), eq(Duration.ofMinutes(1)));
         }
 
         @Test

@@ -156,4 +156,14 @@ class WorkflowServiceTest {
         assertTrue(prompt.contains(task.getId().toString()));
         assertEquals(Duration.ofMinutes(30), service.current().idleTimeout());
     }
+
+    @Test
+    @DisplayName("Мягкое чтение при невалидном файле без рабочей версии возвращает значения application.yml")
+    void testLenientFallsBackToProperties() throws IOException {
+        write("---\nfoo: 1\n---\nx");
+        properties.getAgent().setMaxConcurrent(6);
+
+        assertEquals(6, service.currentLenient().maxConcurrent());
+        assertTrue(service.lastError().isPresent());
+    }
 }

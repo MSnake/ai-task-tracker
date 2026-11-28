@@ -56,6 +56,15 @@ public class WorkflowService {
     }
 
     /**
+     * Действующая конфигурация без исключения: при невалидном файле без рабочей версии — значения {@code application.yml}.
+     * Для действий, которые нельзя блокировать (остановка по простою, очистка каталога).
+     */
+    public synchronized WorkflowConfig currentLenient() {
+        refresh();
+        return Objects.nonNull(loaded) ? loaded : defaults();
+    }
+
+    /**
      * Последняя ошибка разбора файла; пусто, если текущая версия файла валидна.
      */
     public synchronized Optional<String> lastError() {

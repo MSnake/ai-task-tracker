@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.service.workflow.WorkflowService;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
@@ -53,7 +54,8 @@ class AgentRunWatchdogTest {
     void setUp() {
         properties.setInstanceId(INSTANCE_ID);
         properties.getAgent().setIdleTimeout(Duration.ofMinutes(30));
-        watchdog = new AgentRunWatchdog(runService, registry, properties);
+        properties.getAgent().setWorkflowFile(Path.of("build", "no-such-workflow.md").toString());
+        watchdog = new AgentRunWatchdog(runService, registry, properties, new WorkflowService(properties));
         when(registry.ids()).thenReturn(Set.of());
         when(registry.find(any())).thenReturn(Optional.empty());
         when(runService.findAllByIds(any())).thenReturn(Flux.empty());
