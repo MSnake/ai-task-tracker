@@ -15,4 +15,5 @@
     <include file="db/changelog/init/changelog-1.5-create_table-workspace.xml"/>
     <include file="db/changelog/init/changelog-1.6-add_columns-task-workspace.xml"/>
     <include file="db/changelog/init/changelog-1.7-add_column-agent_run-directory_path.xml"/>
+    <include file="db/changelog/init/changelog-1.8-create_table-shedlock.xml"/>
 </databaseChangeLog>

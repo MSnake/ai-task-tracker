@@ -75,6 +75,9 @@ class TaskTrackerIntegrationTest {
     @Autowired
     private AgentRunR2dbcRepository runRepository;
 
+    @Autowired
+    private net.javacrumbs.shedlock.core.LockProvider lockProvider;
+
     private AgentRunEntity newRun(UUID taskId) {
         return AgentRunEntity.builder().taskId(taskId).agentId("pi").logFile("logs/agent/a.log").instanceId("test:1")
                 .status(AgentRunStatus.RUNNING).active(true).stopRequested(false).startedAt(Instant.now()).build();
@@ -86,6 +89,20 @@ class TaskTrackerIntegrationTest {
             task.setWorkspaceId(workspace.getId());
             return boardService.createTask(task, ActorType.HUMAN);
         });
+    }
+
+    @Test
+    @DisplayName("ShedLock: таблица shedlock создана миграцией, блокировка берётся один раз и снимается")
+    void testShedlockTableCreated() {
+        net.javacrumbs.shedlock.core.LockConfiguration config = new net.javacrumbs.shedlock.core.LockConfiguration(
+                Instant.now(), "it-lock", java.time.Duration.ofSeconds(30), java.time.Duration.ZERO);
+        java.util.Optional<net.javacrumbs.shedlock.core.SimpleLock> first = lockProvider.lock(config);
+        assertTrue(first.isPresent());
+        assertTrue(lockProvider.lock(config).isEmpty());
+        first.get().unlock();
+        java.util.Optional<net.javacrumbs.shedlock.core.SimpleLock> again = lockProvider.lock(config);
+        assertTrue(again.isPresent());
+        again.get().unlock();
     }
 
     @Test

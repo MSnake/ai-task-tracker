@@ -52,6 +52,10 @@ dependencies {
     // MCP-сервер (Spring AI, WebFlux, streamable HTTP)
     implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webflux'
 
+    // ShedLock (блокировка плановых задач между экземплярами backend)
+    implementation 'net.javacrumbs.shedlock:shedlock-spring:6.3.1'
+    implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:6.3.1'
+
     // Шаблоны
     implementation 'com.samskivert:jmustache:1.16'
 
