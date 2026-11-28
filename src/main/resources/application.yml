@@ -102,3 +102,7 @@ app:
     idle-timeout: PT30M
     stop-timeout: PT5S
     log-tail-kb: 200
+    # автозапуск агентов: диспетчер сам берёт готовые задачи (статусы - active-statuses в WORKFLOW.md); по умолчанию выключен
+    dispatcher:
+      enabled: false
+      interval: PT30S

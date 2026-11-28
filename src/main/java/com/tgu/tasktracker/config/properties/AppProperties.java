@@ -122,6 +122,25 @@ public class AppProperties {
         private String taskPrompt = "Работай над задачей {{task.key}} (UUID {{task.id}}) в трекере задач через MCP-сервер task-tracker. "
                 + "Сначала вызови get_task, соблюдай руководство {{guidePath}}. Если у задачи метка Manual - ничего не делай.";
 
+
+        /** Диспетчер: автоматический опрос доски и запуск агентов. */
+        private Dispatcher dispatcher = new Dispatcher();
+
+    }
+
+    /**
+     * Диспетчер: периодически берёт готовые задачи и запускает агентов; выключен по умолчанию, потому что агенты тратят
+     * токены без участия человека.
+     */
+    @Getter
+    @Setter
+    public static class Dispatcher {
+
+        /** Включён ли автозапуск агентов. */
+        private boolean enabled = false;
+
+        /** Пауза между опросами доски. */
+        private Duration interval = Duration.ofSeconds(30);
     }
 
     /**
