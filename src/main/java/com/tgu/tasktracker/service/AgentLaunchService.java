@@ -20,7 +20,7 @@ import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
-import com.tgu.tasktracker.utils.TaskKeyUtils;
+import com.tgu.tasktracker.service.workflow.WorkflowService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -44,10 +44,7 @@ public class AgentLaunchService {
     private static final DateTimeFormatter LOG_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
             .withZone(ZoneOffset.UTC);
     private static final String PROMPT_PLACEHOLDER = "{prompt}";
-    private static final String TASK_PLACEHOLDER = "{taskId}";
     private static final String MODEL_PLACEHOLDER = "{model}";
-    private static final String KEY_PLACEHOLDER = "{taskKey}";
-    private static final String GUIDE_PLACEHOLDER = "{guidePath}";
 
     /** Сколько агентов стартует одновременно при пакетном запуске (хуки создания каталога могут быть долгими). */
     private static final int BATCH_PARALLELISM = 4;
@@ -58,6 +55,7 @@ public class AgentLaunchService {
     private final AgentRunEntityService runService;
     private final AgentProcessRegistry registry;
     private final TaskDirectoryService directoryService;
+    private final WorkflowService workflowService;
 
     /**
      * Запускает агента для одной задачи в каталоге задачи; задача с меткой Manual отклоняется.
@@ -88,7 +86,7 @@ public class AgentLaunchService {
             Set<UUID> busy = active.stream().map(AgentRunEntity::getTaskId).filter(Objects::nonNull)
                     .collect(Collectors.toSet());
             List<TaskEntity> eligible = tuple.getT1().stream().filter(task -> !busy.contains(task.getId())).toList();
-            int free = Math.max(0, properties.getAgent().getMaxConcurrent() - active.size());
+            int free = Math.max(0, workflowService.current().maxConcurrent() - active.size());
             List<TaskEntity> toStart = eligible.subList(0, Math.min(free, eligible.size()));
             int skipped = eligible.size() - toStart.size();
             return Flux.fromIterable(toStart)
@@ -127,11 +125,7 @@ public class AgentLaunchService {
      * готовится каталог (хуки), затем стартует процесс. Сбой подготовки переводит запуск в {@code FAILED}.
      */
     private Mono<AgentRunEntity> launchForTask(TaskEntity task) {
-        String prompt = properties.getAgent().getTaskPrompt()
-                .replace(TASK_PLACEHOLDER, task.getId().toString())
-                .replace(KEY_PLACEHOLDER, TaskKeyUtils.format(task.getWorkspaceCode(), task.getNumber()))
-                .replace(GUIDE_PLACEHOLDER, Path.of(properties.getAgent().getGuidePath()).toAbsolutePath().toString());
-        return Mono.fromCallable(() -> prepare(task, prompt))
+        return Mono.fromCallable(() -> prepare(task, workflowService.render(task)))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(plan -> runService.register(plan.run())
                         .flatMap(saved -> directoryService.prepare(task)
@@ -258,7 +252,7 @@ public class AgentLaunchService {
     }
 
     private AppProperties.Profile pickDefault(List<AppProperties.Profile> available) {
-        String defaultId = properties.getAgent().getDefaultId();
+        String defaultId = workflowService.currentLenient().defaultAgent();
         return available.stream().filter(profile -> profile.getId().equals(defaultId)).findFirst()
                 .or(() -> available.stream().findFirst())
                 .orElseThrow(() -> new ImpossibleOperationException("No agents installed locally",

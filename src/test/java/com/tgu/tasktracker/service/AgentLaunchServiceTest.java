@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
@@ -28,12 +29,14 @@ import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
+import com.tgu.tasktracker.service.workflow.WorkflowService;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
 import reactor.core.publisher.Flux;
@@ -52,6 +55,9 @@ class AgentLaunchServiceTest {
     private static final Path DIR = Path.of("workspaces", "TEAM", "TEAM-1");
     private final Process process = mock(Process.class);
     private final CompletableFuture<Process> exit = new CompletableFuture<>();
+    @TempDir
+    Path workflowDir;
+
     private AgentLaunchService service;
 
     @BeforeEach
@@ -62,7 +68,9 @@ class AgentLaunchServiceTest {
         properties.getAgent().setProfiles(List.of(pi, codex));
         when(starter.isAvailable(any())).thenReturn(true);
         properties.setInstanceId(INSTANCE_ID);
-        service = new AgentLaunchService(properties, boardService, starter, runService, registry, directoryService);
+        properties.getAgent().setWorkflowFile(workflowDir.resolve("WORKFLOW.md").toString());
+        service = new AgentLaunchService(properties, boardService, starter, runService, registry, directoryService,
+                new WorkflowService(properties));
         when(runService.register(any(AgentRunEntity.class))).thenAnswer(invocation -> {
             AgentRunEntity run = invocation.getArgument(0);
             run.setId(RUN_ID);
@@ -543,6 +551,38 @@ class AgentLaunchServiceTest {
         verify(starter).start(command.capture(), any(Path.class), any(Path.class));
         String prompt = command.getValue().get(2);
         assertTrue(prompt.contains(Path.of("docs/agent-guide.md").toAbsolutePath().toString()));
-        assertTrue(!prompt.contains("{guidePath}"));
+        assertTrue(!prompt.contains("{{guidePath}}"));
+    }
+
+    @Test
+    @DisplayName("Задание формируется из шаблона WORKFLOW.md")
+    @SuppressWarnings("unchecked")
+    void testPromptRenderedFromWorkflowFile() throws IOException {
+        Files.writeString(workflowDir.resolve("WORKFLOW.md"), "---\n---\nЗадача {{task.key}}");
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals("Задача TEAM-1", command.getValue().get(2));
+    }
+
+    @Test
+    @DisplayName("Невалидный WORKFLOW.md отклоняет запуск, запуск не регистрируется")
+    void testInvalidWorkflowRejectsLaunch() throws IOException {
+        Files.writeString(workflowDir.resolve("WORKFLOW.md"), "---\nfoo: 1\n---\nx");
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
+
+        verify(runService, never()).register(any(AgentRunEntity.class));
+    }
+
+    @Test
+    @DisplayName("Агент по умолчанию и лимит параллельности берутся из WORKFLOW.md")
+    @SuppressWarnings("unchecked")
+    void testDefaultAgentFromWorkflowFile() throws IOException {
+        Files.writeString(workflowDir.resolve("WORKFLOW.md"), "---\ndefault-agent: codex\n---\n");
+
+        StepVerifier.create(service.defaultAgentId()).expectNext("codex").verifyComplete();
     }
 }

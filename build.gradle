@@ -52,6 +52,9 @@ dependencies {
     // MCP-сервер (Spring AI, WebFlux, streamable HTTP)
     implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webflux'
 
+    // Шаблоны
+    implementation 'com.samskivert:jmustache:1.16'
+
     // Lombok
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'

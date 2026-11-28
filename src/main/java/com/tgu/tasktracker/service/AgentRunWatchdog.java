@@ -13,6 +13,7 @@ import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
+import com.tgu.tasktracker.service.workflow.WorkflowService;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -44,6 +45,7 @@ public class AgentRunWatchdog {
     private final AgentRunEntityService runService;
     private final AgentProcessRegistry registry;
     private final AppProperties properties;
+    private final WorkflowService workflowService;
 
     @Scheduled(fixedDelayString = "${app.agent.watchdog-interval:PT10S}")
     public void tick() {
@@ -104,7 +106,7 @@ public class AgentRunWatchdog {
         if (own && Boolean.TRUE.equals(run.getStopRequested()) && registry.find(id).isEmpty()) {
             return runService.finishIfActive(id, AgentRunStatus.STOPPED, null, ORPHAN_MESSAGE).then();
         }
-        Duration idleTimeout = properties.getAgent().getIdleTimeout();
+        Duration idleTimeout = workflowService.currentLenient().idleTimeout();
         return lastActivity(run)
                 .filter(last -> Duration.between(last, now).compareTo(idleTimeout) > 0)
                 .flatMap(last -> runService.finishIfActive(id, AgentRunStatus.STOPPED, null,

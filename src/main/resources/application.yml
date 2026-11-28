@@ -77,10 +77,11 @@ app:
         name: Codex
         command: [codex, exec, "{prompt}"]
         model-args: [-m, "{model}"]
-    working-dir: .
     # каталоги задач: у каждой задачи свой каталог <root>/<КОД>/<КОД>-<НОМЕР>, в нём работает агент;
     # при нескольких экземплярах backend корень должен быть общим томом. Хуки - команды без shell (список аргументов),
     # плейсхолдеры {taskKey}, {workspaceCode}, {directory}; в окружение передаются TASK_KEY и WORKSPACE_CODE
+    # политика (промпт, хуки, таймауты, лимит) может быть переопределена файлом WORKFLOW.md (app.agent.workflow-file)
+    workflow-file: WORKFLOW.md
     task-dir:
       root: workspaces
       # файлы для агента (opencode.json с MCP-сервером трекера и т. п.) копируются в каталог задачи после after-create
