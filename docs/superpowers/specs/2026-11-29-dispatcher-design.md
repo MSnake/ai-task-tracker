@@ -43,7 +43,7 @@ Retry с backoff, reconcile (остановка запуска при `DONE`/Man
 - **Несколько экземпляров** — ShedLock (по требованию заказчика): тик диспетчера выполняет один экземпляр за интервал.
   Зависимости `shedlock-spring` и `shedlock-provider-jdbc-template` (блокирующий JDBC на потоке планировщика, вне
   реактивной цепочки; `DataSource` уже есть для Liquibase), блок в `build.gradle` с заголовком. Таблица `shedlock` —
-  отдельный changeSet `changelog-1.8-create_table-shedlock.xml`. Тик асинхронный (`subscribe`), поэтому `@SchedulerLock`
+  отдельный changeSet `changelog-1.5-create_table-shedlock.xml`. Тик асинхронный (`subscribe`), поэтому `@SchedulerLock`
   снимает блокировку на выходе из метода: `lockAtLeastFor` близок к интервалу, `lockAtMostFor` с запасом; явный
   `LockingTaskExecutor` с удержанием до конца цепочки — вариант на усмотрение исполнителя. Частичный индекс
   `uq_agent_run_active_task` остаётся запасной защитой (проигравший получает `ImpossibleOperationException`, debug).

@@ -6,7 +6,6 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="changelog-1.4-create_table-agent_run" author="tasktracker">
-        <validCheckSum>ANY</validCheckSum>
         <comment>Таблица запусков ИИ-агентов: задача, агент, статус, лог, признак активности</comment>
         <createTable tableName="agent_run" remarks="Запуски ИИ-агентов">
             <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор запуска">

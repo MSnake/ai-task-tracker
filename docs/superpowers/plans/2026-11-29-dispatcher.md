@@ -18,7 +18,7 @@
 - Лимит — `WorkflowConfig.maxConcurrent` на все активные запуски (ручные тоже).
 - Эндпоинты: `POST /api/v1/agent/run/stop-all`, `GET /api/v1/agent/dispatcher`.
 - Поведение `runBatch` (кнопка) и `AgentRunWatchdog` не меняется; watchdog под ShedLock не ставится.
-- Миграция ShedLock: `changelog-1.8-create_table-shedlock.xml` (один changeSet, `comment`, `remarks`, `rollback`); применённые changeSet не править.
+- Миграция ShedLock: `changelog-1.5-create_table-shedlock.xml` (один changeSet, `comment`, `remarks`, `rollback`); применённые changeSet не править.
 - Код и тесты по `AGENTS.md`: без `block()`, DI через конструктор, логи на русском, `message` исключений на английском, тесты с `@DisplayName`, `@Nested`, `StepVerifier`. Сначала тест, увидеть падение.
 - Работа в ветке `feature/dispatcher`; коммиты `Add …` / `Fix …`.
 
@@ -39,7 +39,7 @@
 
 **Files:**
 - Modify: `build.gradle` (новый блок `// ShedLock (блокировка плановых задач между экземплярами)`)
-- Create: `src/main/resources/db/changelog/init/changelog-1.8-create_table-shedlock.xml`
+- Create: `src/main/resources/db/changelog/init/changelog-1.5-create_table-shedlock.xml`
 - Modify: `src/main/resources/db/changelog/changelog-master.xml`
 - Modify: `src/main/java/com/tgu/tasktracker/config/SchedulingConfig.java`
 - Test: `src/test/java/com/tgu/tasktracker/TaskTrackerIntegrationTest.java`

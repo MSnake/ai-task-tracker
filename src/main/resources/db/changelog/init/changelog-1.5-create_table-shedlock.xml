@@ -5,7 +5,7 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <changeSet id="changelog-1.8-create_table-shedlock" author="tasktracker">
+    <changeSet id="changelog-1.5-create_table-shedlock" author="tasktracker">
         <comment>Таблица блокировок плановых задач (ShedLock): одна задача по расписанию выполняется одним экземпляром</comment>
         <createTable tableName="shedlock" remarks="Блокировки плановых задач (ShedLock)">
             <column name="name" type="varchar(64)" remarks="Имя блокировки (плановой задачи)">

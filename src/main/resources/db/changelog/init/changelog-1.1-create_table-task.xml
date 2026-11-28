@@ -5,9 +5,8 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <changeSet id="changelog-1.0-create_table-task" author="tasktracker">
-        <validCheckSum>ANY</validCheckSum>
-        <comment>Таблица задач канбан-доски; создаётся после workspace (changelog-1.5), потому что ссылается на неё</comment>
+    <changeSet id="changelog-1.1-create_table-task" author="tasktracker">
+        <comment>Таблица задач канбан-доски; создаётся после workspace (changelog-1.0), потому что ссылается на неё</comment>
         <createTable tableName="task" remarks="Задачи канбан-доски">
             <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор задачи">
                 <constraints primaryKey="true" nullable="false"/>
