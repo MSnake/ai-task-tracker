@@ -6,7 +6,8 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="changelog-1.0-create_table-task" author="tasktracker">
-        <comment>Таблица задач канбан-доски</comment>
+        <validCheckSum>ANY</validCheckSum>
+        <comment>Таблица задач канбан-доски; создаётся после workspace (changelog-1.5), потому что ссылается на неё</comment>
         <createTable tableName="task" remarks="Задачи канбан-доски">
             <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор задачи">
                 <constraints primaryKey="true" nullable="false"/>
@@ -45,11 +46,26 @@
             <column name="last_modify_user" type="varchar(64)" defaultValue="system" remarks="Кто изменил запись">
                 <constraints nullable="false"/>
             </column>
+            <column name="agent_model" type="varchar(128)"
+                    remarks="Модель LLM агента в формате provider/model; пусто - модель агента по умолчанию"/>
+            <column name="workspace_id" type="uuid" remarks="Рабочая область задачи">
+                <constraints nullable="false"/>
+            </column>
+            <column name="number" type="bigint" remarks="Номер задачи в рабочей области (ключ = код-номер)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by_agent" type="boolean" defaultValueBoolean="false"
+                    remarks="Задача создана ИИ-агентом через MCP: только у таких задач агент может менять Manual">
+                <constraints nullable="false"/>
+            </column>
         </createTable>
         <createIndex tableName="task" indexName="idx_task_status_create_time">
             <column name="status"/>
             <column name="create_time"/>
         </createIndex>
+        <addForeignKeyConstraint baseTableName="task" baseColumnNames="workspace_id" constraintName="fk_task_workspace"
+                                 referencedTableName="workspace" referencedColumnNames="id"/>
+        <addUniqueConstraint tableName="task" columnNames="workspace_id, number" constraintName="uq_task_workspace_number"/>
         <rollback>
             <dropTable tableName="task"/>
         </rollback>

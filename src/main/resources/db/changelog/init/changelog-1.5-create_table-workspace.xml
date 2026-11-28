@@ -6,7 +6,8 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="changelog-1.5-create_table-workspace" author="tasktracker">
-        <comment>Таблица рабочих областей: код, название, признак Manual по умолчанию, область по умолчанию, счётчик номеров задач</comment>
+        <validCheckSum>ANY</validCheckSum>
+        <comment>Таблица рабочих областей и область TASK по умолчанию: код, название, признак Manual по умолчанию, область по умолчанию, счётчик номеров задач</comment>
         <createTable tableName="workspace" remarks="Рабочие области задач">
             <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор рабочей области">
                 <constraints primaryKey="true" nullable="false"/>
@@ -48,6 +49,10 @@
             <column name="code"/>
         </createIndex>
         <sql dbms="postgresql">create unique index uq_workspace_default on workspace ((true)) where is_default</sql>
+        <sql dbms="postgresql">
+            insert into workspace (code, name, is_default, next_number)
+            values ('TASK', 'Задачи по умолчанию', true, 1)
+        </sql>
         <rollback>
             <dropTable tableName="workspace"/>
         </rollback>
