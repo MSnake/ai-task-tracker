@@ -4,9 +4,11 @@ import java.util.UUID;
 
 import com.tgu.tasktracker.mapper.entity.AgentRunEntityMapper;
 import com.tgu.tasktracker.model.response.AgentBatchRunResponseDto;
+import com.tgu.tasktracker.model.response.AgentDispatcherResponseDto;
 import com.tgu.tasktracker.model.response.AgentModelResponseDto;
 import com.tgu.tasktracker.model.response.AgentResponseDto;
 import com.tgu.tasktracker.model.response.AgentRunResponseDto;
+import com.tgu.tasktracker.service.AgentDispatcher;
 import com.tgu.tasktracker.service.AgentLaunchService;
 import com.tgu.tasktracker.service.AgentModelService;
 
@@ -37,6 +39,7 @@ public class AgentController {
     private final AgentLaunchService launchService;
     private final AgentRunEntityMapper runMapper;
     private final AgentModelService modelService;
+    private final AgentDispatcher dispatcher;
 
     @GetMapping("/agent")
     @Operation(summary = "Агенты, установленные локально; помечен агент по умолчанию")
@@ -55,6 +58,16 @@ public class AgentController {
                 .map(model -> AgentModelResponseDto.builder().id(model)
                         .isDefault(model.equals(agentModels.defaultModel())).build())
                 .toList()));
+    }
+
+    @GetMapping("/agent/dispatcher")
+    @Operation(summary = "Состояние диспетчера автозапуска агентов на этом экземпляре")
+    public Mono<AgentDispatcherResponseDto> dispatcherStatus() {
+        return Mono.fromSupplier(dispatcher::status).map(status -> AgentDispatcherResponseDto.builder()
+                .enabled(status.enabled())
+                .interval(status.interval().toString())
+                .lastTickAt(status.lastTickAt())
+                .build());
     }
 
     @PostMapping("/agent/run")

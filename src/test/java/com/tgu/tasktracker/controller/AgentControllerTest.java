@@ -15,6 +15,7 @@ import com.tgu.tasktracker.exception.handler.GlobalExceptionHandler;
 import com.tgu.tasktracker.mapper.entity.AgentRunEntityMapperImpl;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
+import com.tgu.tasktracker.service.AgentDispatcher;
 import com.tgu.tasktracker.service.AgentLaunchService;
 import com.tgu.tasktracker.service.AgentModelService;
 import com.tgu.tasktracker.service.AgentModels;
@@ -43,6 +44,9 @@ class AgentControllerTest {
 
     @MockitoBean
     private AgentModelService modelService;
+
+    @MockitoBean
+    private AgentDispatcher dispatcher;
 
     private AgentRunEntity run(boolean forTask) {
         AgentRunEntity run = createTestRun(AgentRunStatus.RUNNING, true);
@@ -184,5 +188,29 @@ class AgentControllerTest {
         client.get().uri("/api/v1/agent/nope/model").exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.message").isEqualTo("Агент не найден среди установленных: nope");
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/agent/dispatcher возвращает состояние диспетчера")
+    void testDispatcherStatusOk() {
+        when(dispatcher.status()).thenReturn(new AgentDispatcher.Status(true, java.time.Duration.ofSeconds(30),
+                java.time.Instant.parse("2026-11-29T10:00:00Z")));
+
+        client.get().uri("/api/v1/agent/dispatcher").exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.enabled").isEqualTo(true)
+                .jsonPath("$.interval").isEqualTo("PT30S")
+                .jsonPath("$.lastTickAt").isEqualTo("2026-11-29T10:00:00Z");
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/agent/dispatcher до первого тика: lastTickAt пуст")
+    void testDispatcherStatusNoTickYet() {
+        when(dispatcher.status()).thenReturn(new AgentDispatcher.Status(false, java.time.Duration.ofSeconds(30), null));
+
+        client.get().uri("/api/v1/agent/dispatcher").exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.enabled").isEqualTo(false)
+                .jsonPath("$.lastTickAt").doesNotExist();
     }
 }

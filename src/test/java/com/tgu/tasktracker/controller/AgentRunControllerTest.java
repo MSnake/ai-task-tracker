@@ -157,4 +157,14 @@ class AgentRunControllerTest {
     void testBadId() {
         client.post().uri("/api/v1/agent/run/abc/stop").exchange().expectStatus().isBadRequest();
     }
+
+    @Test
+    @DisplayName("POST /api/v1/agent/run/stop-all останавливает все запуски и возвращает их число")
+    void testStopAllOk() {
+        when(runService.stopAll()).thenReturn(Mono.just(2));
+
+        client.post().uri("/api/v1/agent/run/stop-all").exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.stopped").isEqualTo(2);
+    }
 }
