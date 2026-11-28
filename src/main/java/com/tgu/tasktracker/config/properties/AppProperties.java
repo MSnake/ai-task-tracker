@@ -109,12 +109,21 @@ public class AppProperties {
         /** Максимум одновременно активных запусков агентов (учитывает все экземпляры backend); действует на пакетный запуск. */
         private int maxConcurrent = 10;
 
-        /** Файл руководства для агента; в задании подставляется как абсолютный путь ({guidePath}), так как каталог задачи пуст. */
+        /**
+         * Файл политики агентов {@code WORKFLOW.md} (front matter + шаблон задания). Нет файла - действуют значения этого
+         * раздела; значения из файла переопределяют default-id, max-concurrent, idle-timeout, hook-timeout, хуки и задание.
+         */
+        private String workflowFile = "WORKFLOW.md";
+
+        /** Файл руководства для агента; в задании подставляется как абсолютный путь ({{guidePath}}), так как каталог задачи пуст. */
         private String guidePath = "docs/agent-guide.md";
 
-        /** Задание агенту для одной задачи; {taskKey} — ключ задачи (TEAM-1), {taskId} — её UUID, {guidePath} — путь руководства. */
-        private String taskPrompt = "Работай над задачей {taskKey} (UUID {taskId}) в трекере задач через MCP-сервер task-tracker. "
-                + "Сначала вызови get_task, соблюдай руководство {guidePath}. Если у задачи метка Manual - ничего не делай.";
+        /**
+         * Шаблон задания агенту (Mustache) по умолчанию, если в WORKFLOW.md нет тела: {{task.key}} - ключ задачи (TEAM-1),
+         * {{task.id}} - UUID, {{task.title}}, {{task.description}}, {{guidePath}} - путь руководства.
+         */
+        private String taskPrompt = "Работай над задачей {{task.key}} (UUID {{task.id}}) в трекере задач через MCP-сервер task-tracker. "
+                + "Сначала вызови get_task, соблюдай руководство {{guidePath}}. Если у задачи метка Manual - ничего не делай.";
 
     }
 
