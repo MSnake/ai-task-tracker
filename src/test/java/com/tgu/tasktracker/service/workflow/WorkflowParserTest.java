@@ -2,7 +2,12 @@ package com.tgu.tasktracker.service.workflow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +24,18 @@ class WorkflowParserTest {
     private static WorkflowConfig defaults() {
         return new WorkflowConfig("pi", 10, Duration.ofMinutes(30), Duration.ofMinutes(5), new AppProperties.Hooks(),
                 "default {{task.key}}");
+    }
+
+    @Test
+    @DisplayName("Корневой WORKFLOW.md репозитория валиден и подставляется")
+    void testRepositoryWorkflowFileIsValid() throws IOException {
+        String text = Files.readString(Path.of("WORKFLOW.md"), StandardCharsets.UTF_8);
+
+        WorkflowConfig config = WorkflowParser.parse(text, defaults());
+
+        String prompt = WorkflowParser.render(config.promptTemplate(), Map.of(
+                "task", Map.of("id", "1", "key", "TEAM-1", "title", "t", "description", "d"), "guidePath", "/g.md"));
+        assertTrue(prompt.contains("TEAM-1"));
     }
 
     @Nested
