@@ -123,6 +123,9 @@ class TaskTrackerIntegrationTest {
 
         assertEquals(1, runRepository.finishIfActive(first.getId(), "SUCCESS", 0, System.currentTimeMillis(), null).block());
         assertEquals(0, runRepository.finishIfActive(first.getId(), "FAILED", 1, System.currentTimeMillis(), null).block());
+        List<com.tgu.tasktracker.dao.model.projection.TaskLastRun> lastRuns = runRepository.findLastFinishedByTask().collectList().block();
+        assertTrue(lastRuns.stream().anyMatch(r -> r.taskId().equals(task.getId()) && r.finishedAt() > 0));
+        assertTrue(lastRuns.stream().noneMatch(r -> r.taskId() == null));
         assertEquals(1, runRepository.requestStop(all.getId()).block());
 
         List<AgentRunEntity> active = runRepository.search(null, null, true).collectList().block();
