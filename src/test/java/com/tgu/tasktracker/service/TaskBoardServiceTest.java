@@ -15,6 +15,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
@@ -1102,6 +1107,105 @@ class TaskBoardServiceTest {
             StepVerifier.create(service.getTask(TASK_ID))
                     .expectNextMatches(d -> d.artifacts().size() == 1)
                     .verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Кандидаты диспетчера")
+    class DispatchCandidates {
+
+        private final Instant t0 = Instant.parse("2026-11-29T10:00:00Z");
+        private final Set<TaskStatus> active = EnumSet.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE, TaskStatus.IN_PROGRESS);
+
+        private TaskEntity candidate(TaskStatus status, Instant modified) {
+            TaskEntity task = createTestTask(status);
+            task.setId(UUID.randomUUID());
+            task.setManual(false);
+            task.setCreateTime(t0);
+            task.setLastModifyTime(modified);
+            return task;
+        }
+
+        private List<TaskEntity> select(Map<UUID, Instant> lastFinished, TaskEntity... tasks) {
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(tasks));
+            return service.listDispatchCandidates(active, lastFinished).collectList().block();
+        }
+
+        @Test
+        @DisplayName("Задача без запусков — кандидат")
+        void testNeverRun() {
+            TaskEntity task = candidate(TaskStatus.BACKLOG, t0);
+
+            assertEquals(List.of(task), select(Map.of(), task));
+        }
+
+        @Test
+        @DisplayName("Задача изменена после последнего запуска — кандидат")
+        void testModifiedAfterRun() {
+            TaskEntity task = candidate(TaskStatus.IN_PROGRESS, t0.plusSeconds(60));
+
+            assertEquals(List.of(task), select(Map.of(task.getId(), t0.plusSeconds(10)), task));
+        }
+
+        @Test
+        @DisplayName("Задача не менялась после запуска (агент правил её во время работы) — не кандидат")
+        void testNotModifiedSinceRun() {
+            TaskEntity task = candidate(TaskStatus.IN_PROGRESS, t0.plusSeconds(5));
+
+            assertTrue(select(Map.of(task.getId(), t0.plusSeconds(10)), task).isEmpty());
+        }
+
+        @Test
+        @DisplayName("Изменение в тот же момент, что и завершение запуска — не кандидат")
+        void testModifiedEqualsFinished() {
+            TaskEntity task = candidate(TaskStatus.ANALYSE, t0.plusSeconds(10));
+
+            assertTrue(select(Map.of(task.getId(), t0.plusSeconds(10)), task).isEmpty());
+        }
+
+        @Test
+        @DisplayName("Нет времени изменения у задачи с прошлым запуском — не кандидат")
+        void testNullLastModifyWithRun() {
+            TaskEntity task = candidate(TaskStatus.ANALYSE, null);
+
+            assertTrue(select(Map.of(task.getId(), t0), task).isEmpty());
+        }
+
+        @Test
+        @DisplayName("Статусы вне списка активных не берутся")
+        void testWrongStatus() {
+            TaskEntity checking = candidate(TaskStatus.CHECKING, t0);
+            TaskEntity revision = candidate(TaskStatus.REVISION, t0);
+            TaskEntity done = candidate(TaskStatus.DONE, t0);
+
+            assertTrue(select(Map.of(), checking, revision, done).isEmpty());
+        }
+
+        @Test
+        @DisplayName("Задачи с меткой Manual не берутся")
+        void testManualExcluded() {
+            TaskEntity manual = candidate(TaskStatus.BACKLOG, t0);
+            manual.setManual(true);
+
+            assertTrue(select(Map.of(), manual).isEmpty());
+        }
+
+        @Test
+        @DisplayName("Порядок: срок раньше — раньше, без срока — в конце, затем время создания")
+        void testOrder() {
+            TaskEntity noDueOld = candidate(TaskStatus.BACKLOG, t0);
+            noDueOld.setCreateTime(t0.minusSeconds(100));
+            TaskEntity noDueNew = candidate(TaskStatus.BACKLOG, t0);
+            TaskEntity dueLate = candidate(TaskStatus.BACKLOG, t0);
+            dueLate.setDueDate(t0.plusSeconds(3600));
+            TaskEntity dueSoonNew = candidate(TaskStatus.BACKLOG, t0);
+            dueSoonNew.setDueDate(t0.plusSeconds(60));
+            dueSoonNew.setCreateTime(t0.plusSeconds(5));
+            TaskEntity dueSoonOld = candidate(TaskStatus.BACKLOG, t0);
+            dueSoonOld.setDueDate(t0.plusSeconds(60));
+
+            assertEquals(List.of(dueSoonOld, dueSoonNew, dueLate, noDueOld, noDueNew),
+                    select(Map.of(), noDueNew, dueLate, noDueOld, dueSoonNew, dueSoonOld));
         }
     }
 }

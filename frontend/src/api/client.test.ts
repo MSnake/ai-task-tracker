@@ -43,6 +43,26 @@ describe('api: запуски агентов', () => {
     expect(run.status).toBe('STOPPED');
   });
 
+  it('stopAllAgentRuns отправляет POST на /stop-all', async () => {
+    const fetchMock = vi.fn(() => json({ stopped: 2 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await api.stopAllAgentRuns();
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/agent/run/stop-all', { method: 'POST' });
+    expect(result.stopped).toBe(2);
+  });
+
+  it('getDispatcherStatus запрашивает состояние диспетчера', async () => {
+    const fetchMock = vi.fn(() => json({ enabled: true, interval: 'PT30S', lastTickAt: null }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const status = await api.getDispatcherStatus();
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/agent/dispatcher', undefined);
+    expect(status.enabled).toBe(true);
+  });
+
   it('getAgentRunLog возвращает текст лога', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('строка 1\nстрока 2', { status: 200 }))));
 

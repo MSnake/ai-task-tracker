@@ -2,6 +2,7 @@ package com.tgu.tasktracker.service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
@@ -145,6 +146,28 @@ public class TaskBoardService {
                 .filter(task -> !Boolean.TRUE.equals(task.getManual()))
                 .filter(task -> AGENT_STATUSES.contains(task.getStatus()))
                 .filter(task -> workspaceId.isEmpty() || workspaceId.get().equals(task.getWorkspaceId())));
+    }
+
+    /**
+     * Кандидаты диспетчера: задачи в одном из {@code statuses}, не Manual, которые ещё не запускались или изменены после
+     * завершения последнего запуска (иначе агент перезапускался бы бесконечно). Порядок: срок ({@code dueDate}) по
+     * возрастанию, задачи без срока в конце, затем время создания.
+     *
+     * @param statuses     активные статусы из WORKFLOW.md
+     * @param lastFinished момент завершения последнего запуска по задачам
+     */
+    public Flux<TaskEntity> listDispatchCandidates(Set<TaskStatus> statuses, Map<UUID, Instant> lastFinished) {
+        return taskService.findAllLight(null)
+                .filter(task -> !Boolean.TRUE.equals(task.getManual()))
+                .filter(task -> statuses.contains(task.getStatus()))
+                .filter(task -> changedSinceLastRun(task, lastFinished.get(task.getId())))
+                .sort(Comparator.comparing(TaskEntity::getDueDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(TaskEntity::getCreateTime, Comparator.nullsLast(Comparator.naturalOrder())));
+    }
+
+    private static boolean changedSinceLastRun(TaskEntity task, Instant finishedAt) {
+        return Objects.isNull(finishedAt)
+                || (Objects.nonNull(task.getLastModifyTime()) && task.getLastModifyTime().isAfter(finishedAt));
     }
 
     /**

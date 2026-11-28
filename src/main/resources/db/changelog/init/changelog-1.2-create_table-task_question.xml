@@ -5,7 +5,7 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <changeSet id="changelog-1.1-create_table-task_question" author="tasktracker">
+    <changeSet id="changelog-1.2-create_table-task_question" author="tasktracker">
         <comment>Таблица вопросов агента к человеку и ответов на них</comment>
         <createTable tableName="task_question" remarks="Вопросы агента к человеку и ответы">
             <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор вопроса">

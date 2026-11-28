@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.mapper.function.AgentRunResultMapper;
 import com.tgu.tasktracker.model.response.AgentRunResponseDto;
+import com.tgu.tasktracker.model.response.AgentStopAllResponseDto;
 import com.tgu.tasktracker.service.AgentLogService;
 import com.tgu.tasktracker.service.AgentRunService;
 
@@ -40,6 +41,12 @@ public class AgentRunController {
                                           @RequestParam(required = false) AgentRunStatus status,
                                           @RequestParam(required = false) Boolean active) {
         return runService.list(taskId, status, active).map(resultMapper::viewToResponseDto);
+    }
+
+    @PostMapping("/stop-all")
+    @Operation(summary = "Аварийная остановка: остановить все активные запуски агентов (запуски других экземпляров останавливают их владельцы)")
+    public Mono<AgentStopAllResponseDto> stopAll() {
+        return runService.stopAll().map(count -> AgentStopAllResponseDto.builder().stopped(count).build());
     }
 
     @GetMapping("/{id}")

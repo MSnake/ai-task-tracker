@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="changelog-1.5-create_table-shedlock" author="tasktracker">
+        <comment>Таблица блокировок плановых задач (ShedLock): одна задача по расписанию выполняется одним экземпляром</comment>
+        <createTable tableName="shedlock" remarks="Блокировки плановых задач (ShedLock)">
+            <column name="name" type="varchar(64)" remarks="Имя блокировки (плановой задачи)">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="lock_until" type="timestamp" remarks="Время, до которого блокировка действует">
+                <constraints nullable="false"/>
+            </column>
+            <column name="locked_at" type="timestamp" remarks="Время взятия блокировки">
+                <constraints nullable="false"/>
+            </column>
+            <column name="locked_by" type="varchar(255)" remarks="Экземпляр backend, взявший блокировку">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <rollback>
+            <dropTable tableName="shedlock"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

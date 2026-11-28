@@ -3,6 +3,7 @@ package com.tgu.tasktracker.dao.repository;
 import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.dao.model.projection.TaskLastRun;
 
 import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
@@ -46,4 +47,11 @@ public interface AgentRunR2dbcRepository extends R2dbcRepository<AgentRunEntity,
     @Query("update agent_run set pid = :pid, last_modify_time = (extract(epoch from now()) * 1000)::bigint "
             + "where id = :id")
     Mono<Integer> updatePid(UUID id, Long pid);
+
+    /**
+     * Момент завершения последнего завершённого запуска по каждой задаче (запуски по всем задачам не учитываются).
+     */
+    @Query("select task_id, max(finished_at) as finished_at from agent_run "
+            + "where task_id is not null and active = false and finished_at is not null group by task_id")
+    Flux<TaskLastRun> findLastFinishedByTask();
 }

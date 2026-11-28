@@ -2,7 +2,9 @@ package com.tgu.tasktracker.service.workflow;
 
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -11,6 +13,7 @@ import com.samskivert.mustache.Mustache;
 import com.samskivert.mustache.MustacheException;
 import com.samskivert.mustache.Template;
 import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
 
 import org.springframework.boot.convert.DurationStyle;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -29,7 +32,7 @@ public final class WorkflowParser {
 
     private static final String DELIMITER = "---";
     private static final Set<String> ROOT_KEYS = Set.of("default-agent", "max-concurrent", "idle-timeout",
-            "hook-timeout", "hooks");
+            "hook-timeout", "hooks", "active-statuses");
     private static final Set<String> HOOK_KEYS = Set.of("after-create", "before-run", "after-run", "before-remove");
     private static final Mustache.Compiler COMPILER = Mustache.compiler().escapeHTML(false);
 
@@ -72,6 +75,7 @@ public final class WorkflowParser {
                 duration(map, "idle-timeout", defaults.idleTimeout()),
                 duration(map, "hook-timeout", defaults.hookTimeout()),
                 hooks(map.get("hooks"), defaults.hooks()),
+                activeStatuses(map, defaults.activeStatuses()),
                 template);
     }
 
@@ -148,6 +152,25 @@ public final class WorkflowParser {
             throw new WorkflowException("'" + key + "' must be positive");
         }
         return parsed;
+    }
+
+    private static Set<TaskStatus> activeStatuses(Map<String, Object> map, Set<TaskStatus> fallback) {
+        Object value = map.get("active-statuses");
+        if (Objects.isNull(value)) {
+            return fallback;
+        }
+        if (!(value instanceof List<?> list) || list.isEmpty()) {
+            throw new WorkflowException("'active-statuses' must be a non-empty list of task statuses");
+        }
+        EnumSet<TaskStatus> result = EnumSet.noneOf(TaskStatus.class);
+        for (Object item : list) {
+            try {
+                result.add(TaskStatus.valueOf(String.valueOf(item).trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException e) {
+                throw new WorkflowException("unknown task status '" + item + "' in 'active-statuses'");
+            }
+        }
+        return result;
     }
 
     private static AppProperties.Hooks hooks(Object raw, AppProperties.Hooks defaults) {

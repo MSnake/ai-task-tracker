@@ -71,6 +71,23 @@ public class AgentRunService {
                 .doOnError(e -> log.warn("Не удалось остановить запуск агента {}: {}", id, e.getMessage()));
     }
 
+    /**
+     * Аварийная остановка: останавливает все активные запуски (способ — как в {@link #stop}), кроме тех, остановка которых
+     * уже запрошена. Сбой одного запуска логируется и не прерывает остальные.
+     *
+     * @return число запусков, остановленных или поставленных на остановку
+     */
+    public Mono<Integer> stopAll() {
+        return runService.findActive()
+                .filter(run -> !Boolean.TRUE.equals(run.getStopRequested()))
+                .concatMap(run -> doStop(run).thenReturn(1).onErrorResume(e -> {
+                    log.error("Не удалось остановить запуск агента {}: {}", run.getId(), e.getMessage());
+                    return Mono.just(0);
+                }))
+                .reduce(0, Integer::sum)
+                .doOnSuccess(count -> log.info("Аварийная остановка агентов: остановлено запусков {}", count));
+    }
+
     private Mono<Void> doStop(AgentRunEntity run) {
         UUID id = run.getId();
         if (registry.find(id).isPresent()) {

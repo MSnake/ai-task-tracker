@@ -150,4 +150,68 @@ class AgentRunServiceTest {
                 .expectNextMatches(view -> "Подготовить отчёт".equals(view.taskTitle()) && "TEAM-1".equals(view.taskKey()))
                 .verifyComplete();
     }
+
+    /** Активный запуск другого экземпляра: его остановка — запрос владельцу. */
+    private AgentRunEntity foreign() {
+        AgentRunEntity run = active();
+        run.setId(java.util.UUID.randomUUID());
+        run.setInstanceId("other-host:1");
+        return run;
+    }
+
+    @Test
+    @DisplayName("stopAll останавливает все активные запуски и возвращает их число")
+    void testStopAllOk() {
+        AgentRunEntity first = foreign();
+        AgentRunEntity second = foreign();
+        AgentRunEntity third = foreign();
+        when(runService.findActive()).thenReturn(Flux.just(first, second, third));
+        when(runService.requestStop(any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.stopAll()).expectNext(3).verifyComplete();
+
+        verify(runService).requestStop(first.getId());
+        verify(runService).requestStop(second.getId());
+        verify(runService).requestStop(third.getId());
+    }
+
+    @Test
+    @DisplayName("stopAll без активных запусков возвращает 0")
+    void testStopAllNoActive() {
+        when(runService.findActive()).thenReturn(Flux.empty());
+
+        StepVerifier.create(service.stopAll()).expectNext(0).verifyComplete();
+
+        verify(runService, never()).requestStop(any());
+    }
+
+    @Test
+    @DisplayName("stopAll: сбой остановки одного запуска не мешает остальным")
+    void testStopAllContinuesAfterFailure() {
+        AgentRunEntity bad = foreign();
+        AgentRunEntity good1 = foreign();
+        AgentRunEntity good2 = foreign();
+        when(runService.findActive()).thenReturn(Flux.just(bad, good1, good2));
+        when(runService.requestStop(bad.getId())).thenReturn(Mono.error(new IllegalStateException("db")));
+        when(runService.requestStop(good1.getId())).thenReturn(Mono.empty());
+        when(runService.requestStop(good2.getId())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.stopAll()).expectNext(2).verifyComplete();
+
+        verify(runService).requestStop(good2.getId());
+    }
+
+    @Test
+    @DisplayName("stopAll не трогает запуски, остановка которых уже запрошена")
+    void testStopAllSkipsAlreadyRequested() {
+        AgentRunEntity requested = foreign();
+        requested.setStopRequested(true);
+        AgentRunEntity fresh = foreign();
+        when(runService.findActive()).thenReturn(Flux.just(requested, fresh));
+        when(runService.requestStop(any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.stopAll()).expectNext(1).verifyComplete();
+
+        verify(runService, never()).requestStop(requested.getId());
+    }
 }

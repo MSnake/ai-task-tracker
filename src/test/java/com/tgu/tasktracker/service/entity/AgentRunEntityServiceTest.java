@@ -10,9 +10,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.dao.model.projection.TaskLastRun;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.repository.AgentRunR2dbcRepository;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -150,6 +154,32 @@ class AgentRunEntityServiceTest {
 
             StepVerifier.create(service.findActive()).expectNext(run).verifyComplete();
             StepVerifier.create(service.findAllByIds(List.of(RUN_ID))).expectNext(run).verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Время последнего завершения запуска по задачам")
+    class LastFinishedByTask {
+
+        @Test
+        @DisplayName("Проекции превращаются в карту «задача → момент завершения»")
+        void testLastFinishedByTaskOk() {
+            UUID otherTask = UUID.randomUUID();
+            when(repository.findLastFinishedByTask()).thenReturn(Flux.just(
+                    new TaskLastRun(TASK_ID, 1_700_000_000_000L), new TaskLastRun(otherTask, 1_700_000_005_000L)));
+
+            StepVerifier.create(service.lastFinishedByTask())
+                    .expectNext(Map.of(TASK_ID, Instant.ofEpochMilli(1_700_000_000_000L),
+                            otherTask, Instant.ofEpochMilli(1_700_000_005_000L)))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Нет завершённых запусков — пустая карта")
+        void testLastFinishedByTaskEmpty() {
+            when(repository.findLastFinishedByTask()).thenReturn(Flux.empty());
+
+            StepVerifier.create(service.lastFinishedByTask()).expectNext(Map.of()).verifyComplete();
         }
     }
 }

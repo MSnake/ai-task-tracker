@@ -75,6 +75,9 @@ class TaskTrackerIntegrationTest {
     @Autowired
     private AgentRunR2dbcRepository runRepository;
 
+    @Autowired
+    private net.javacrumbs.shedlock.core.LockProvider lockProvider;
+
     private AgentRunEntity newRun(UUID taskId) {
         return AgentRunEntity.builder().taskId(taskId).agentId("pi").logFile("logs/agent/a.log").instanceId("test:1")
                 .status(AgentRunStatus.RUNNING).active(true).stopRequested(false).startedAt(Instant.now()).build();
@@ -86,6 +89,20 @@ class TaskTrackerIntegrationTest {
             task.setWorkspaceId(workspace.getId());
             return boardService.createTask(task, ActorType.HUMAN);
         });
+    }
+
+    @Test
+    @DisplayName("ShedLock: таблица shedlock создана миграцией, блокировка берётся один раз и снимается")
+    void testShedlockTableCreated() {
+        net.javacrumbs.shedlock.core.LockConfiguration config = new net.javacrumbs.shedlock.core.LockConfiguration(
+                Instant.now(), "it-lock", java.time.Duration.ofSeconds(30), java.time.Duration.ZERO);
+        java.util.Optional<net.javacrumbs.shedlock.core.SimpleLock> first = lockProvider.lock(config);
+        assertTrue(first.isPresent());
+        assertTrue(lockProvider.lock(config).isEmpty());
+        first.get().unlock();
+        java.util.Optional<net.javacrumbs.shedlock.core.SimpleLock> again = lockProvider.lock(config);
+        assertTrue(again.isPresent());
+        again.get().unlock();
     }
 
     @Test
@@ -106,6 +123,9 @@ class TaskTrackerIntegrationTest {
 
         assertEquals(1, runRepository.finishIfActive(first.getId(), "SUCCESS", 0, System.currentTimeMillis(), null).block());
         assertEquals(0, runRepository.finishIfActive(first.getId(), "FAILED", 1, System.currentTimeMillis(), null).block());
+        List<com.tgu.tasktracker.dao.model.projection.TaskLastRun> lastRuns = runRepository.findLastFinishedByTask().collectList().block();
+        assertTrue(lastRuns.stream().anyMatch(r -> r.taskId().equals(task.getId()) && r.finishedAt() > 0));
+        assertTrue(lastRuns.stream().noneMatch(r -> r.taskId() == null));
         assertEquals(1, runRepository.requestStop(all.getId()).block());
 
         List<AgentRunEntity> active = runRepository.search(null, null, true).collectList().block();

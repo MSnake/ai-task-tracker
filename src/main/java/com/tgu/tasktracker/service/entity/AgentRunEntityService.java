@@ -2,9 +2,11 @@ package com.tgu.tasktracker.service.entity;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.dao.model.projection.TaskLastRun;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.repository.AgentRunR2dbcRepository;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -61,6 +63,14 @@ public class AgentRunEntityService extends BaseEntityService<AgentRunEntity, UUI
 
     public Flux<AgentRunEntity> findActive() {
         return repository.findByActiveTrue();
+    }
+
+    /**
+     * Момент завершения последнего запуска по каждой задаче; у задач без завершённых запусков записи нет.
+     */
+    public Mono<Map<UUID, Instant>> lastFinishedByTask() {
+        return repository.findLastFinishedByTask()
+                .collectMap(TaskLastRun::taskId, run -> Instant.ofEpochMilli(run.finishedAt()));
     }
 
     public Flux<AgentRunEntity> findAllByIds(Collection<UUID> ids) {

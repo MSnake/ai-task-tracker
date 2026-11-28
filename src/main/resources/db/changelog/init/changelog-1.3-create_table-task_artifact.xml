@@ -5,7 +5,7 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <changeSet id="changelog-1.2-create_table-task_artifact" author="tasktracker">
+    <changeSet id="changelog-1.3-create_table-task_artifact" author="tasktracker">
         <comment>Таблица артефактов выполнения задач: файлы и ссылки</comment>
         <createTable tableName="task_artifact" remarks="Артефакты выполнения задач: файлы и ссылки">
             <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор артефакта">

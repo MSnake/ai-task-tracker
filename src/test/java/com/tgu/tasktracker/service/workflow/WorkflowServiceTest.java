@@ -57,6 +57,7 @@ class WorkflowServiceTest {
         assertEquals(7, config.maxConcurrent());
         assertEquals(properties.getAgent().getIdleTimeout(), config.idleTimeout());
         assertEquals(properties.getAgent().getTaskPrompt(), config.promptTemplate());
+        assertEquals(WorkflowService.DEFAULT_ACTIVE_STATUSES, config.activeStatuses());
         assertTrue(service.lastError().isEmpty());
     }
 
@@ -70,6 +71,7 @@ class WorkflowServiceTest {
         assertEquals(2, config.maxConcurrent());
         assertEquals(List.of("echo", "hi"), config.hooks().getBeforeRun());
         assertEquals("Привет {{task.key}}", config.promptTemplate());
+        assertEquals(WorkflowService.DEFAULT_ACTIVE_STATUSES, config.activeStatuses());
     }
 
     @Test
