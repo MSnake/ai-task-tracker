@@ -1,11 +1,12 @@
 import { useState } from 'react';
 
 import type { AgentRun, AgentRunFilter } from '../api/types';
-import { useAgentRuns, useStopAgentRun } from '../hooks';
+import { useActiveAgentRunCount, useAgentRuns, useDispatcherStatus, useStopAgentRun, useStopAllAgentRuns } from '../hooks';
 import { formatDateTime, formatDuration } from '../utils/format';
 import { AgentRunLog } from './AgentRunLog';
 import { AgentRunStatusBadge } from './AgentRunStatusBadge';
 import { ConfirmDialog } from './ConfirmDialog';
+import { StopAllCross } from './StopAllCross';
 import { StopCross } from './StopCross';
 
 interface Props {
@@ -27,8 +28,12 @@ export function AgentRunsPage({ onBack }: Props) {
   const [filterIndex, setFilterIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [stopId, setStopId] = useState<string | null>(null);
+  const [stopAllOpen, setStopAllOpen] = useState(false);
   const { data, isLoading, isError } = useAgentRuns(FILTERS[filterIndex].filter);
   const stop = useStopAgentRun();
+  const stopAll = useStopAllAgentRuns();
+  const activeCount = useActiveAgentRunCount();
+  const dispatcher = useDispatcherStatus();
 
   const runs = Array.isArray(data) ? data : [];
   const active = runs.filter((run) => run.active);
@@ -81,6 +86,7 @@ export function AgentRunsPage({ onBack }: Props) {
       <section className="runs">
         <div className="runs__bar">
           <h1>Запуски агентов</h1>
+          {dispatcher.data?.enabled === true && <span className="runs-pill runs-pill--static is-on">автозапуск включён</span>}
           <div className="runs__filters">
             {FILTERS.map((item, index) => (
               <button
@@ -108,7 +114,9 @@ export function AgentRunsPage({ onBack }: Props) {
                     <th>Агент / модель</th>
                     <th>Статус</th>
                     <th>Запущен / длительность</th>
-                    <th aria-label="Действия" />
+                    <th aria-label="Действия" className="runs-table__action">
+                      {activeCount > 0 && <StopAllCross disabled={stopAll.isPending} onClick={() => setStopAllOpen(true)} />}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -131,6 +139,19 @@ export function AgentRunsPage({ onBack }: Props) {
           {selected && <AgentRunLog key={selected.id} run={selected} onClose={() => setSelectedId(null)} />}
         </div>
       </section>
+      {stopAllOpen && (
+        <ConfirmDialog
+          title="Остановить всех агентов?"
+          description={`Будут остановлены все активные запуски (сейчас ${activeCount}), в том числе запущенные на других экземплярах. Задачи сохранят текущие статусы и не будут запущены автоматически, пока их не изменят.`}
+          confirmLabel="Остановить всех"
+          busy={stopAll.isPending}
+          onCancel={() => setStopAllOpen(false)}
+          onConfirm={() => {
+            stopAll.mutate();
+            setStopAllOpen(false);
+          }}
+        />
+      )}
       {stopId && (
         <ConfirmDialog
           title="Остановить агента?"

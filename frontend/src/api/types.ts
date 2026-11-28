@@ -137,6 +137,19 @@ export interface BatchRunResult {
   skippedByLimit: number;
 }
 
+/** Состояние диспетчера автозапуска агентов на этом экземпляре backend. */
+export interface DispatcherStatus {
+  enabled: boolean;
+  /** Пауза между опросами доски (ISO-8601, например PT30S). */
+  interval: string;
+  lastTickAt?: string | null;
+}
+
+/** Итог аварийной остановки всех активных запусков. */
+export interface StopAllResult {
+  stopped: number;
+}
+
 /** Фильтры списка запусков агентов. */
 export interface AgentRunFilter {
   taskId?: string;

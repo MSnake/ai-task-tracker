@@ -5,7 +5,9 @@ import type {
   AgentRunFilter,
   Artifact,
   BatchRunResult,
+  DispatcherStatus,
   Question,
+  StopAllResult,
   Task,
   TaskInput,
   TaskStatus,
@@ -126,6 +128,8 @@ export const api = {
     return request<AgentRun[]>('/api/v1/agent/run' + (query ? '?' + query : ''));
   },
   stopAgentRun: (id: string) => request<AgentRun>(`/api/v1/agent/run/${id}/stop`, { method: 'POST' }),
+  stopAllAgentRuns: () => request<StopAllResult>('/api/v1/agent/run/stop-all', { method: 'POST' }),
+  getDispatcherStatus: () => request<DispatcherStatus>('/api/v1/agent/dispatcher'),
   getAgentRunLog: (id: string) => requestText(`/api/v1/agent/run/${id}/log`),
 
   addQuestion: (taskId: string, text: string) =>

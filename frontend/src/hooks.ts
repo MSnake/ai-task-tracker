@@ -201,6 +201,26 @@ export function useStopAgentRun() {
   });
 }
 
+/** Аварийная остановка всех активных запусков; список запусков обновляется в любом случае. */
+export function useStopAllAgentRuns() {
+  const client = useQueryClient();
+  const notify = useToast();
+  return useMutation({
+    mutationFn: () => api.stopAllAgentRuns(),
+    onError: (error) => notify(error instanceof Error ? error.message : 'Не удалось остановить агентов'),
+    onSettled: () => client.invalidateQueries({ queryKey: AGENT_RUNS_KEY }),
+  });
+}
+
+/** Состояние диспетчера автозапуска (включён ли, интервал, последний тик). */
+export function useDispatcherStatus() {
+  return useQuery({
+    queryKey: [...AGENT_RUNS_KEY, 'dispatcher'],
+    queryFn: () => api.getDispatcherStatus(),
+    refetchInterval: 15_000,
+  });
+}
+
 /** Хвост лога запуска; у активного запуска обновляется каждые 2 секунды. */
 export function useAgentRunLog(id: string | null, active: boolean) {
   return useQuery({

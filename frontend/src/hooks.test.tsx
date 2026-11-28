@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 
 import { ToastProvider } from './components/Toast';
-import { useActiveAgentRunCount, useAgentRunLog, useStopAgentRun } from './hooks';
+import { useActiveAgentRunCount, useAgentRunLog, useDispatcherStatus, useStopAgentRun, useStopAllAgentRuns } from './hooks';
 import { makeRun } from './test/fixtures';
 
 const json = (body: unknown, status = 200) =>
@@ -38,6 +38,27 @@ describe('hooks: запуски агентов', () => {
     });
 
     expect(await screen.findByText('Агент уже не работает')).toBeInTheDocument();
+  });
+
+  it('useStopAllAgentRuns показывает сообщение сервера при ошибке', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => json({ message: 'Не удалось остановить' }, 500)));
+    const { result } = renderHook(() => useStopAllAgentRuns(), { wrapper });
+
+    await act(async () => {
+      result.current.mutate();
+    });
+
+    expect(await screen.findByText('Не удалось остановить')).toBeInTheDocument();
+  });
+
+  it('useDispatcherStatus запрашивает состояние диспетчера', async () => {
+    const fetchMock = vi.fn(() => json({ enabled: true, interval: 'PT30S', lastTickAt: null }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() => useDispatcherStatus(), { wrapper });
+
+    await waitFor(() => expect(result.current.data?.enabled).toBe(true));
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/agent/dispatcher', undefined);
   });
 
   it('useAgentRunLog не делает запрос без выбранного запуска', async () => {

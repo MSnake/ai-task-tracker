@@ -19,8 +19,18 @@ const runs = [
     finishedAt: '2026-11-26T18:03:00Z' }),
 ];
 
-function setup(onBack = vi.fn()) {
+function setup(onBack = vi.fn(), options: { dispatcherEnabled?: boolean; hasActive?: boolean } = {}) {
+  const { dispatcherEnabled = true, hasActive = true } = options;
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url.endsWith('/agent/dispatcher')) {
+      return json({ enabled: dispatcherEnabled, interval: 'PT30S', lastTickAt: null });
+    }
+    if (init?.method === 'POST' && url.endsWith('/stop-all')) {
+      return json({ stopped: 2 });
+    }
+    if (url.endsWith('?active=true') && !hasActive) {
+      return json([]);
+    }
     if (url.endsWith('/log')) {
       return Promise.resolve(new Response('вывод агента', { status: 200 }));
     }
@@ -150,5 +160,52 @@ describe('AgentRunsPage', () => {
     await userEvent.setup().click(screen.getAllByText('Подготовить отчёт')[0]);
 
     expect(await screen.findByText('workspaces/TEAM/TEAM-1')).toBeInTheDocument();
+  });
+
+  it('показывает индикатор «автозапуск включён», когда диспетчер включён', async () => {
+    setup();
+
+    expect(await screen.findByText('автозапуск включён')).toBeInTheDocument();
+  });
+
+  it('не показывает индикатор, когда диспетчер выключен', async () => {
+    const { fetchMock } = setup(vi.fn(), { dispatcherEnabled: false });
+    await screen.findByText('Подготовить отчёт');
+    await waitFor(() => expect(calls(fetchMock)).toContain('/api/v1/agent/dispatcher'));
+
+    expect(screen.queryByText('автозапуск включён')).not.toBeInTheDocument();
+  });
+
+  it('крестик «Остановить всех агентов» стоит в заголовке таблицы и требует подтверждения', async () => {
+    const { fetchMock } = setup();
+    await screen.findByText('Подготовить отчёт');
+
+    const header = screen.getAllByRole('columnheader').at(-1) as HTMLElement;
+    const cross = await within(header).findByRole('button', { name: 'Остановить всех агентов' });
+    await userEvent.click(cross);
+    const dialog = screen.getByRole('alertdialog', { name: 'Остановить всех агентов?' });
+    expect(calls(fetchMock).some((url) => url.endsWith('/stop-all'))).toBe(false);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Остановить всех' }));
+
+    await waitFor(() => expect(calls(fetchMock)).toContain('/api/v1/agent/run/stop-all'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('отмена подтверждения не отправляет остановку всех', async () => {
+    const { fetchMock } = setup();
+    await screen.findByText('Подготовить отчёт');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Остановить всех агентов' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+
+    expect(calls(fetchMock).some((url) => url.endsWith('/stop-all'))).toBe(false);
+  });
+
+  it('крестика «Остановить всех» нет, когда активных запусков нет', async () => {
+    const { fetchMock } = setup(vi.fn(), { hasActive: false });
+    await screen.findByText('Подготовить отчёт');
+    await waitFor(() => expect(calls(fetchMock)).toContain('/api/v1/agent/run?active=true'));
+
+    expect(screen.queryByRole('button', { name: 'Остановить всех агентов' })).not.toBeInTheDocument();
   });
 });
