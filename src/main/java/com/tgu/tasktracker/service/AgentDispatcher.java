@@ -128,6 +128,12 @@ public class AgentDispatcher {
                             return Mono.just(0);
                         }), LAUNCH_PARALLELISM)
                 .reduce(0, Integer::sum)
-                .doOnSuccess(started -> log.info("Диспетчер: свободных слотов {}, запущено агентов {}", free, started));
+                .doOnSuccess(started -> {
+                    if (started > 0) {
+                        log.info("Диспетчер: свободных слотов {}, запущено агентов {}", free, started);
+                    } else {
+                        log.debug("Диспетчер: свободных слотов {}, подходящих задач нет", free);
+                    }
+                });
     }
 }
