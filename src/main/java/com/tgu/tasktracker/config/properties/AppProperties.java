@@ -89,9 +89,6 @@ public class AppProperties {
         /** Максимальное время выполнения команды получения списка моделей. */
         private Duration modelsTimeout = Duration.ofSeconds(30);
 
-        /** Рабочий каталог агента. */
-        private String workingDir = ".";
-
         /** Каталоги задач: корень и хуки жизненного цикла. */
         private TaskDir taskDir = new TaskDir();
 
