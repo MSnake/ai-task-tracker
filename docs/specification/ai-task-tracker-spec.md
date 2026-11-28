@@ -206,6 +206,15 @@
 
 **Frontend (рекомендация):** `frontend/`, React + TypeScript + Vite, `@dnd-kit/core`, TanStack Query, `react-markdown` + `remark-gfm` (Markdown), CSS Modules/CSS-переменные с палитрой из 4 цветов; dev-proxy `/api` → backend.
 
+## Отложено: вывод размышлений агента в логе
+- **Что хотели.** Переключатель «Показывать размышления» в панели лога запуска (по умолчанию включён, `app.agent.log-thinking: true`). Решение: агент `pi` запускается с `--mode json`
+  (поток событий `thinking_*`, `text_*`, `tool_execution_*`, `toolcall_end`), в файл пишется полный поток, а `GET /api/v1/agent/run/{id}/log?thinking=true|false` превращает его
+  в читаемый текст; признак профиля агента `log-format: PI_JSON`.
+- **Что помешало.** При попытке получить размышления провайдер отклонил запрос: «This request was blocked as it seems to violate Anthropic's Terms of Service restrictions on reverse engineering
+  or duplicating model outputs». Модель в этом режиме размышления не отдаёт; в проверочных запусках событий `thinking_*` не было.
+- **Статус.** Не реализовано, отложено до выбора модели или провайдера, которые отдают размышления. В логе остаются итоговый текст агента и вызовы инструментов.
+  Реализацию не начинать, пока не подтверждено, что размышления доступны (например, пробным запуском `pi --mode json --thinking high` и проверкой событий `thinking_*`).
+
 ## Зависимости и риски
 - Совместимость Spring AI MCP Starter со Spring Boot 3.5.x — проверить; иначе использовать MCP Java SDK напрямую.
 - Агент может не вызвать `ask_question` или `wait_for_answer`, а запрет на Manual-задачи действует только в MCP-инструментах: риск смягчается `docs/agent-guide.md` и описаниями tools.
