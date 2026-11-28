@@ -1,0 +1,162 @@
+package com.tgu.tasktracker.service.workflow;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+import com.tgu.tasktracker.config.properties.AppProperties;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+@DisplayName("Класс WorkflowParser")
+class WorkflowParserTest {
+
+    private static WorkflowConfig defaults() {
+        return new WorkflowConfig("pi", 10, Duration.ofMinutes(30), Duration.ofMinutes(5), new AppProperties.Hooks(),
+                "default {{task.key}}");
+    }
+
+    @Nested
+    @DisplayName("Разбор файла")
+    class Parse {
+
+        @Test
+        @DisplayName("Полный файл")
+        void testOkFullFile() {
+            String text = """
+                    ---
+                    default-agent: claude
+                    max-concurrent: 3
+                    idle-timeout: PT10M
+                    hook-timeout: 2m
+                    hooks:
+                      after-create: [git, clone, x, "."]
+                      before-run: [echo, a]
+                      after-run: [echo, b]
+                      before-remove: [echo, c]
+                    ---
+                    Задача {{task.key}}
+                    """;
+
+            WorkflowConfig config = WorkflowParser.parse(text, defaults());
+
+            assertEquals("claude", config.defaultAgent());
+            assertEquals(3, config.maxConcurrent());
+            assertEquals(Duration.ofMinutes(10), config.idleTimeout());
+            assertEquals(Duration.ofMinutes(2), config.hookTimeout());
+            assertEquals(List.of("git", "clone", "x", "."), config.hooks().getAfterCreate());
+            assertEquals(List.of("echo", "a"), config.hooks().getBeforeRun());
+            assertEquals(List.of("echo", "b"), config.hooks().getAfterRun());
+            assertEquals(List.of("echo", "c"), config.hooks().getBeforeRemove());
+            assertEquals("Задача {{task.key}}", config.promptTemplate());
+        }
+
+        @Test
+        @DisplayName("Отсутствующие ключи берутся из значений по умолчанию")
+        void testDefaultsWhenKeysAbsent() {
+            WorkflowConfig config = WorkflowParser.parse("---\n---\nтело", defaults());
+
+            assertEquals("pi", config.defaultAgent());
+            assertEquals(10, config.maxConcurrent());
+            assertEquals(Duration.ofMinutes(30), config.idleTimeout());
+            assertEquals(Duration.ofMinutes(5), config.hookTimeout());
+            assertEquals("тело", config.promptTemplate());
+        }
+
+        @Test
+        @DisplayName("Пустое тело оставляет шаблон по умолчанию")
+        void testEmptyBodyKeepsDefaultTemplate() {
+            WorkflowConfig config = WorkflowParser.parse("---\nmax-concurrent: 2\n---\n", defaults());
+
+            assertEquals(2, config.maxConcurrent());
+            assertEquals("default {{task.key}}", config.promptTemplate());
+        }
+
+        @Test
+        @DisplayName("Без front matter весь файл — шаблон")
+        void testNoFrontMatterTreatsAllAsBody() {
+            WorkflowConfig config = WorkflowParser.parse("Просто {{task.id}}", defaults());
+
+            assertEquals("Просто {{task.id}}", config.promptTemplate());
+            assertEquals(10, config.maxConcurrent());
+        }
+
+        @Test
+        @DisplayName("BOM и CRLF")
+        void testBomAndCrlf() {
+            WorkflowConfig config = WorkflowParser.parse("\uFEFF---\r\nmax-concurrent: 4\r\n---\r\nстрока1\r\nстрока2\r\n",
+                    defaults());
+
+            assertEquals(4, config.maxConcurrent());
+            assertEquals("строка1\nстрока2", config.promptTemplate());
+        }
+
+        @Test
+        @DisplayName("Неизвестный ключ — ошибка")
+        void testUnknownKeyFails() {
+            assertThrows(WorkflowException.class, () -> WorkflowParser.parse("---\nfoo: 1\n---\nx", defaults()));
+        }
+
+        @Test
+        @DisplayName("Неизвестный ключ хуков — ошибка")
+        void testUnknownHookKeyFails() {
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nhooks:\n  on-fire: [a]\n---\nx", defaults()));
+        }
+
+        @Test
+        @DisplayName("Некорректная длительность — ошибка")
+        void testBadDurationFails() {
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nidle-timeout: когда-нибудь\n---\nx", defaults()));
+        }
+
+        @Test
+        @DisplayName("Неположительные лимиты — ошибка")
+        void testNonPositiveLimitsFail() {
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nmax-concurrent: 0\n---\nx", defaults()));
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nidle-timeout: PT0S\n---\nx", defaults()));
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nhook-timeout: -5m\n---\nx", defaults()));
+        }
+
+        @Test
+        @DisplayName("Нет закрывающего разделителя — ошибка")
+        void testMissingClosingDelimiterFails() {
+            assertThrows(WorkflowException.class, () -> WorkflowParser.parse("---\nmax-concurrent: 2\nтело", defaults()));
+        }
+
+        @Test
+        @DisplayName("Ошибка синтаксиса шаблона обнаруживается при разборе")
+        void testBrokenTemplateFails() {
+            assertThrows(WorkflowException.class, () -> WorkflowParser.parse("---\n---\n{{#task.key}} без закрытия", defaults()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Подстановка в шаблон")
+    class Render {
+
+        @Test
+        @DisplayName("Неизвестная переменная — ошибка")
+        void testRenderStrictUnknownVariableFails() {
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.render("{{task.nope}}", Map.of("task", Map.of("key", "A-1"))));
+        }
+
+        @Test
+        @DisplayName("Значения вставляются без экранирования и повторной интерполяции")
+        void testRenderNoEscaping() {
+            String result = WorkflowParser.render("[{{task.title}}]", Map.of("task", Map.of("title", "<a> & {{x}}")));
+
+            assertEquals("[<a> & {{x}}]", result);
+        }
+    }
+}
