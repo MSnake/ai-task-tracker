@@ -159,7 +159,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
   <div class="panel">
     <div class="panel__bar">
       <h1>Запуски агентов</h1>
-      <span class="muted">обновляется каждые 3 с</span>
+      <span class="muted">обновляется каждые 3 с</span><span class="pill is-on" style="cursor:default" title="app.agent.dispatcher.enabled=true">автозапуск включён</span>
       <div class="filters">
         <span class="pill is-on">Все</span><span class="pill">Активные</span><span class="pill">Успешные</span><span class="pill">Ошибки</span><span class="pill">Остановленные</span>
       </div>
@@ -167,7 +167,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
     <div class="panel__body">
     <div class="panel__table">
       <table>
-        <thead><tr><th>Задача</th><th>Агент / модель</th><th>Статус</th><th>Запущен / длительность</th><th style="width:56px"></th></tr></thead>
+        <thead><tr><th>Задача</th><th>Агент / модель</th><th>Статус</th><th>Запущен / длительность</th><th style="width:56px"><button class="stop-icon" aria-label="Остановить всех агентов" title="Остановить всех агентов"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.6C5.2 5 8.6 8.9 13.2 13.3"/><path d="M13 2.2C10.2 5.4 6 9.6 2.7 13.6"/></svg></button></th></tr></thead>
         <tbody>
           <tr class="sep"><td colspan="5">Активные</td></tr>
           <tr class="is-selected">
@@ -244,7 +244,20 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
   </div>
 </div>
 
+<!-- ============ 4. Подтверждение остановки всех ============ -->
+<h2 class="cap">4. Подтверждение «Остановить всех» (крестик в заголовке последнего столбца таблицы; виден, только если есть активные запуски)</h2>
+<div class="screen" style="height:260px">
+  <div class="overlay">
+    <div class="dialog" role="dialog">
+      <h3>Остановить всех агентов?</h3>
+      <p>Будут остановлены все активные запуски (сейчас 2), в том числе запущенные на других экземплярах. Задачи сохранят текущие статусы и не будут запущены автоматически, пока их не изменят.</p>
+      <div class="row"><button class="btn btn--ghost">Отмена</button><button class="btn btn--dark">Остановить всех</button></div>
+    </div>
+  </div>
+</div>
+
 <ul class="notes">
+  <li>Крестик в заголовке последнего столбца («Остановить всех агентов», <code>aria-label</code> и подсказка) — та же иконка, что в строках; клик открывает подтверждение (экран 4) и вызывает <code>POST /api/v1/agent/run/stop-all</code>. Скрыт, если активных запусков нет; во время запроса disabled. Пилюля «автозапуск включён» в панели — по <code>GET /api/v1/agent/dispatcher</code> (<code>enabled</code>), при выключенном автозапуске не показывается.</li>
   <li><b>Палитра:</b> белый, серый, голубой, чёрный — как в <code>frontend/src/styles.css</code>. Статусы различаются формой, а не новым цветом: RUNNING — голубой с пульсирующей точкой, SUCCESS — серый с ✓, FAILED — чёрная рамка с ✕, STOPPED — серо-голубой с ■, «останавливается…» — пунктирная голубая рамка (<code>stop_requested=true, active=true</code>).</li>
   <li>В строке активного запуска — иконка красного крестика (маленький нарисованный от руки крестик без обводки и круга (два неровных штриха, лёгкий наклон), <code>aria-label</code> «Остановить агента»); при <code>stop_requested</code> — disabled. Красный (<code>#d92d20</code>) — единственный цвет вне палитры, используется только для остановки. В панели лога остаётся текстовая кнопка «Остановить».</li>
   <li>Клик по строке открывает лог справа (как шторка Revision), повторный клик/✕ закрывает; у активного запуска лог обновляется polling-ом.</li>
