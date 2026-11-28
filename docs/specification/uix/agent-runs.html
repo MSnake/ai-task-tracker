@@ -43,6 +43,8 @@ h2.cap { margin: 28px 20px 8px; font-size: 14px; color: var(--gray-text); font-w
 .stop-icon svg { width: 15px; height: 15px; transform: rotate(-4deg); }
 .stop-icon:hover:not(:disabled) { transform: scale(1.25); background: color-mix(in srgb, var(--danger) 12%, var(--white)); }
 .stop-icon:disabled { opacity: .4; cursor: not-allowed; }
+/* «Остановить всех» в заголовке: крест в нарисованной от руки окружности (не замкнутой, слегка деформированной) */
+.stop-icon--all svg { width: 24px; height: 24px; transform: rotate(3deg); }
 .back { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .back .arrow { font-size: 18px; line-height: 1; }
 .back:hover { background: var(--blue-soft); }
@@ -167,7 +169,8 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
     <div class="panel__body">
     <div class="panel__table">
       <table>
-        <thead><tr><th>Задача</th><th>Агент / модель</th><th>Статус</th><th>Запущен / длительность</th><th style="width:56px"><button class="stop-icon" aria-label="Остановить всех агентов" title="Остановить всех агентов"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.6C5.2 5 8.6 8.9 13.2 13.3"/><path d="M13 2.2C10.2 5.4 6 9.6 2.7 13.6"/></svg></button></th></tr></thead>
+        <thead><tr><th>Задача</th><th>Агент / модель</th><th>Статус</th><th>Запущен / длительность</th><th style="width:56px"><button class="stop-icon stop-icon--all" aria-label="Остановить всех агентов" title="Остановить всех агентов"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke-width="1.5" d="M11 2.1C15.5 2.5 18.2 6.1 17.7 10.3C17.2 14.6 13.7 18 9.5 17.6C5.3 17.2 2.2 13.8 2.5 9.6C2.8 5.8 5.6 3 9.2 2.9C10.6 2.8 8.7 3.4 8.2 3.9"/><path stroke-width="2" d="M7.2 6.9C9 8.8 11 11 12.9 13.1"/><path stroke-width="2" d="M12.7 6.7C10.9 8.9 8.8 11.1 7 13.2"/></svg></button></th>
+</tr></thead>
         <tbody>
           <tr class="sep"><td colspan="5">Активные</td></tr>
           <tr class="is-selected">
@@ -257,7 +260,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
 </div>
 
 <ul class="notes">
-  <li>Крестик в заголовке последнего столбца («Остановить всех агентов», <code>aria-label</code> и подсказка) — та же иконка, что в строках; клик открывает подтверждение (экран 4) и вызывает <code>POST /api/v1/agent/run/stop-all</code>. Скрыт, если активных запусков нет; во время запроса disabled. Пилюля «автозапуск включён» в панели — по <code>GET /api/v1/agent/dispatcher</code> (<code>enabled</code>), при выключенном автозапуске не показывается.</li>
+  <li>Крестик в заголовке последнего столбца («Остановить всех агентов», <code>aria-label</code> и подсказка) — тот же красный крест, что в строках, но обведённый нарисованной от руки окружностью (набросок: линия слегка неровная, начало и конец не сходятся; без заливки, цвет — красный как у креста); клик открывает подтверждение (экран 4) и вызывает <code>POST /api/v1/agent/run/stop-all</code>. Скрыт, если активных запусков нет; во время запроса disabled. Пилюля «автозапуск включён» в панели — по <code>GET /api/v1/agent/dispatcher</code> (<code>enabled</code>), при выключенном автозапуске не показывается.</li>
   <li><b>Палитра:</b> белый, серый, голубой, чёрный — как в <code>frontend/src/styles.css</code>. Статусы различаются формой, а не новым цветом: RUNNING — голубой с пульсирующей точкой, SUCCESS — серый с ✓, FAILED — чёрная рамка с ✕, STOPPED — серо-голубой с ■, «останавливается…» — пунктирная голубая рамка (<code>stop_requested=true, active=true</code>).</li>
   <li>В строке активного запуска — иконка красного крестика (маленький нарисованный от руки крестик без обводки и круга (два неровных штриха, лёгкий наклон), <code>aria-label</code> «Остановить агента»); при <code>stop_requested</code> — disabled. Красный (<code>#d92d20</code>) — единственный цвет вне палитры, используется только для остановки. В панели лога остаётся текстовая кнопка «Остановить».</li>
   <li>Клик по строке открывает лог справа (как шторка Revision), повторный клик/✕ закрывает; у активного запуска лог обновляется polling-ом.</li>
