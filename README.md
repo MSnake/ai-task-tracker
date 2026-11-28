@@ -11,6 +11,7 @@
 - `src/` — backend: Java 21, Spring Boot 3.5 (WebFlux), R2DBC + PostgreSQL, Liquibase, MapStruct, Spring AI MCP Server.
 - `frontend/` — React + TypeScript + Vite, `@dnd-kit/core`, TanStack Query.
 - `docs/specification/ai-task-tracker-spec.md` — спецификация проекта (требования, критерии приёмки, дизайн); макеты экранов — `docs/specification/uix/`.
+- `AGENTS.md` — инструкция для ИИ-агентов, разрабатывающих сам проект (стек, правила кода, команды).
 - `docs/agent-guide.md` — инструкция для агентов (подключение к MCP, алгоритм вопроса человеку).
 - `WORKFLOW.md` — политика агентов (промпт, хуки, таймауты, лимит параллельности), перечитывается без перезапуска; см. [раздел ниже](#политика-агентов-workflowmd).
 - `agent-template/` — файлы, которые копируются в каталог каждой задачи (`opencode.json` с MCP, `AGENTS.md` с краткой инструкцией агенту).
