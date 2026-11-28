@@ -5,6 +5,8 @@ default-agent: pi
 max-concurrent: 10
 idle-timeout: PT30M
 hook-timeout: PT5M
+# Статусы задач, которые диспетчер (app.agent.dispatcher.enabled) берёт в работу автоматически.
+active-statuses: [BACKLOG, ANALYSE, IN_PROGRESS]
 hooks:
   # Команды без shell (список аргументов). Плейсхолдеры {taskKey}, {workspaceCode}, {directory}.
   # Пример: клонировать репозиторий проекта в каталог задачи

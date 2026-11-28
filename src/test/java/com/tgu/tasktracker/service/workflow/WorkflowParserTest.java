@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -22,7 +23,7 @@ import org.junit.jupiter.api.Test;
 class WorkflowParserTest {
 
     private static WorkflowConfig defaults() {
-        return new WorkflowConfig("pi", 10, Duration.ofMinutes(30), Duration.ofMinutes(5), new AppProperties.Hooks(),
+        return new WorkflowConfig("pi", 10, Duration.ofMinutes(30), Duration.ofMinutes(5), new AppProperties.Hooks(), java.util.EnumSet.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE, TaskStatus.IN_PROGRESS),
                 "default {{task.key}}");
     }
 
@@ -174,6 +175,50 @@ class WorkflowParserTest {
             String result = WorkflowParser.render("[{{task.title}}]", Map.of("task", Map.of("title", "<a> & {{x}}")));
 
             assertEquals("[<a> & {{x}}]", result);
+        }
+    }
+
+    @Nested
+    @DisplayName("Активные статусы")
+    class ActiveStatuses {
+
+        @Test
+        @DisplayName("Нет ключа — значения по умолчанию")
+        void testActiveStatusesDefault() {
+            WorkflowConfig config = WorkflowParser.parse("---\nmax-concurrent: 2\n---\n", defaults());
+
+            assertEquals(defaults().activeStatuses(), config.activeStatuses());
+        }
+
+        @Test
+        @DisplayName("Список из файла")
+        void testActiveStatusesParsed() {
+            WorkflowConfig config = WorkflowParser.parse("---\nactive-statuses: [BACKLOG, ANALYSE]\n---\n", defaults());
+
+            assertEquals(java.util.Set.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE), config.activeStatuses());
+        }
+
+        @Test
+        @DisplayName("Неизвестный статус — ошибка")
+        void testActiveStatusesUnknownFails() {
+            WorkflowException e = assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nactive-statuses: [TODO]\n---\n", defaults()));
+
+            assertTrue(e.getMessage().contains("TODO"));
+        }
+
+        @Test
+        @DisplayName("Пустой список — ошибка")
+        void testActiveStatusesEmptyFails() {
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nactive-statuses: []\n---\n", defaults()));
+        }
+
+        @Test
+        @DisplayName("Не список — ошибка")
+        void testActiveStatusesNotListFails() {
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nactive-statuses: BACKLOG\n---\n", defaults()));
         }
     }
 }

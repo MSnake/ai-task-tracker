@@ -4,13 +4,16 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.utils.TaskKeyUtils;
 
@@ -29,6 +32,10 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class WorkflowService {
+
+    /** Статусы задач, которые диспетчер берёт в работу, если в WORKFLOW.md нет ключа {@code active-statuses}. */
+    public static final Set<TaskStatus> DEFAULT_ACTIVE_STATUSES = Set.copyOf(
+            EnumSet.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE, TaskStatus.IN_PROGRESS));
 
     private static final String MISSING = "missing";
 
@@ -128,6 +135,6 @@ public class WorkflowService {
     private WorkflowConfig defaults() {
         AppProperties.Agent agent = properties.getAgent();
         return new WorkflowConfig(agent.getDefaultId(), agent.getMaxConcurrent(), agent.getIdleTimeout(),
-                agent.getTaskDir().getHookTimeout(), agent.getTaskDir().getHooks(), agent.getTaskPrompt());
+                agent.getTaskDir().getHookTimeout(), agent.getTaskDir().getHooks(), DEFAULT_ACTIVE_STATUSES, agent.getTaskPrompt());
     }
 }
