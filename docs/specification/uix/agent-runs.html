@@ -209,13 +209,13 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
           <tr>
             <td><div class="task"><span class="task__icon">?</span><div>Обновить зависимости<div class="muted">TASK · DONE</div></div></div></td>
             <td>claude<div class="muted">модель по умолчанию</div></td>
-            <td><span class="st st--stopped">STOPPED</span><div class="muted" style="margin-top:2px">задача переведена в DONE</div></td>
+            <td><span class="st st--stopped">STOPPED</span></td>
             <td>26.11 17:20<div class="muted">6 м 41 с</div></td><td></td>
           </tr>
           <tr>
             <td><div class="task"><span class="task__icon">?</span><div>Миграция agent_run<div class="muted">TASK · IN_PROGRESS</div></div></div></td>
             <td>opencode<div class="muted">—</div></td>
-            <td><span class="st st--stopped">STOPPED</span><div class="muted" style="margin-top:2px">нет активности в логе 30 мин</div></td>
+            <td><span class="st st--stopped">STOPPED</span></td>
             <td>26.11 16:30<div class="muted">34 м 02 с</div></td><td></td>
           </tr>
         </tbody>
@@ -277,7 +277,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
   <li>В строке активного запуска — иконка красного крестика (маленький нарисованный от руки крестик без обводки и круга (два неровных штриха, лёгкий наклон), <code>aria-label</code> «Остановить агента»); при <code>stop_requested</code> — disabled. Красный (<code>#d92d20</code>) — единственный цвет вне палитры, используется только для остановки. В панели лога остаётся текстовая кнопка «Остановить».</li>
   <li>Клик по строке открывает лог справа (как шторка Revision), повторный клик/✕ закрывает; у активного запуска лог обновляется polling-ом.</li>
   <li>На доске кнопка «Запуски агентов» (значок списка и подпись, стоит слева после значка запуска агента) открывает страницу запусков (бейдж — число активных запусков). На странице запусков вместо неё — кнопка «← Доска» слева в верхней панели, она видна всегда (в том числе при открытом логе) и возвращает на доску. Кнопок «Добавить задачу» и запуска агента на этой странице нет.</li>
-  <li><b>Повторы (этап 4):</b> под статусом, если <code>attempt &gt; 1</code>, — «попытка N из M» (muted; у FAILED — после «код 1 ·»); при <code>attempt = 1</code> строки нет. M — текущее <code>max-attempts</code> из <code>WORKFLOW.md</code> (поле <code>maxAttempts</code>). У FAILED с <code>attempt ≥ maxAttempts</code> добавляется «лимит исчерпан: ждёт изменения задачи» (вычисляется на клиенте). В шапке лога — «Попытка: N из M». Запуск, остановленный reconcile (задача перешла в DONE или получила метку Manual), — STOPPED с причиной «задача переведена в DONE» / «у задачи появилась метка Manual». Новых цветов и кнопок нет.</li>
+  <li><b>Повторы (этап 4):</b> под статусом, если <code>attempt &gt; 1</code>, — «попытка N из M» (muted; у FAILED — после «код 1 ·»); при <code>attempt = 1</code> строки нет. M — текущее <code>max-attempts</code> из <code>WORKFLOW.md</code> (поле <code>maxAttempts</code>). У FAILED с <code>attempt ≥ maxAttempts</code> добавляется «лимит исчерпан: ждёт изменения задачи» (вычисляется на клиенте). В шапке лога — «Попытка: N из M». Запуск, остановленный reconcile (задача перешла в DONE или получила метку Manual), — обычный STOPPED; причина («задача переведена в DONE» / «у задачи появилась метка Manual», как и «нет активности в логе…» у остановленных по простою) показывается в панели лога под метаданными (блок ошибки), а не в строке таблицы. Новых цветов и кнопок нет.</li>
 </ul>
 </body>
 </html>
