@@ -184,14 +184,42 @@
 
 ---
 
-### Task 7: Продолжение после ответа, документация, итоговая проверка
+### Task 7: Продолжение после ответа, итоговая проверка
 
 **Files:**
 - Test: `src/test/java/com/tgu/tasktracker/service/TaskBoardServiceTest.java`
-- Modify: `README.md` (раздел «Автозапуск агентов: диспетчер», ~90–107), `docs/agent-guide.md` (~127), `docs/specification/ai-task-tracker-spec.md` (п. 44), `docs/symphony-roadmap.md` (таблица и этап 4), `WORKFLOW.md`
 
 - [ ] **Step 1: Тест `testAnswerReturnsTaskToCandidates`** в `TaskBoardServiceTest`: задача `REVISION` с запуском `SUCCESS` → не кандидат; после ответа на вопрос она переведена в `IN_PROGRESS` с `lastModifyTime` позже `finishedAt` → кандидат с `attempt = 1`. Запустить — PASS (поведение уже есть; тест фиксирует его). Если FAIL — это баг этапа 3: остановиться и разобрать через systematic-debugging.
-- [ ] **Step 2: Документация.** `README.md`: ключ `retry`, формулы паузы, что `STOPPED` не повторяется, reconcile и его причины, ограничение (причина остановки чужого экземпляра не пишется), `attempt`/`maxAttempts` в `GET /api/v1/agent/run`. `docs/agent-guide.md`: агент может быть перезапущен после сбоя — вести работу идемпотентно. `ai-task-tracker-spec.md` п. 44: заменить «сбойный/остановленный запуск сам не повторяется — этап 4» на правила этапа 4, добавить `attempt`/`maxAttempts` и ссылку на `docs/superpowers/specs/2026-11-30-retry-reconcile-design.md`. `docs/symphony-roadmap.md`: строка «Retry с backoff и reconcile» — «**Сделано**», этап 4 — «сделано» с ссылкой на дизайн.
-- [ ] **Step 3: Отметить** чекбоксы выполненных шагов в этом плане.
-- [ ] **Step 4: Итоговая проверка:** `./gradlew test` и `cd frontend && npm test && npm run build` — PASS; прочитать итог (число тестов, пропущенные Testcontainers отметить в отчёте).
-- [ ] **Step 5: Commit** `Document retry and reconcile`.
+- [ ] **Step 2: Commit** `Add test for task returning to dispatcher after answer`.
+
+---
+
+### Task 8: Обновление всей документации проекта
+
+Документация проекта — всё в `docs/specification/` (`ai-task-tracker-spec.md`, `uix/agent-runs.html`, `uix/workspaces.html`) плюс `README.md`, `docs/agent-guide.md`, `docs/symphony-roadmap.md`, `WORKFLOW.md`. Правки вносятся после Task 1–7 по фактическому коду (имена, значения, тексты сверять с ним, не с планом).
+
+**Files:**
+- Modify: `docs/specification/ai-task-tracker-spec.md`
+- Modify: `docs/specification/uix/agent-runs.html` (сверка с реализованным UI)
+- Check (правок не ожидается): `docs/specification/uix/workspaces.html`
+- Modify: `README.md` (раздел «Автозапуск агентов: диспетчер», ~90–107), `docs/agent-guide.md` (~127), `docs/symphony-roadmap.md`, `WORKFLOW.md`
+
+- [ ] **Step 1: Спецификация, требования** (`ai-task-tracker-spec.md`):
+  - **п. 32** (`agent_run`): добавить колонку `attempt` (`integer`, not null, default 1; номер попытки подряд; ручной и пакетный запуск — 1) в перечень полей; проверить, что список колонок совпадает с `changelog-1.4`.
+  - **п. 34** (остановка и наблюдатель): добавить остановку reconcile (`STOPPED`, причина в `error`: «задача переведена в DONE» / «у задачи появилась метка Manual»; для запуска чужого экземпляра причина не пишется); в «API чтения» — `attempt` и `maxAttempts` в ответе `GET /api/v1/agent/run` и `/{id}`.
+  - **п. 35** (страница запусков): строка «попытка N из M» (только при `attempt > 1`), «лимит исчерпан: ждёт изменения задачи» у FAILED на последней попытке, «Попытка: N из M» в шапке лога; ссылка на макет.
+  - **п. 43** (`WORKFLOW.md`): ключ `retry` (`max-attempts`, `backoff`, `max-backoff`, умолчания `3` / `PT1M` / `PT10M`, умолчания из `app.agent.retry`, правила валидации), в перечень «неизвестный ключ — ошибка» ничего не менять.
+  - **п. 44** (диспетчер): заменить «сбойный/остановленный запуск сам не повторяется — этап 4 роадмапа» правилами этапа 4 — повтор только `FAILED`, формула паузы `min(backoff * 2^(n-1), max-backoff)`, сброс счётчика при изменении задачи, `STOPPED` не повторяется, reconcile в начале каждого тика (только `DONE` и Manual), продолжение после ответа человека; ссылка на `docs/superpowers/specs/2026-11-30-retry-reconcile-design.md`.
+  - **Scope / Вне scope** (строки ~12–31): если там сказано, что повторы или reconcile не делаются, — исправить.
+- [ ] **Step 2: Спецификация, критерии приёмки** — новые Given/When/Then рядом с критериями диспетчера и `WORKFLOW.md` (~168–177): повтор через паузу с `attempt = 2`; нет повтора после лимита; нет повтора при `STOPPED`; задача изменена после сбоя → `attempt = 1`; задача `DONE`/Manual при активном запуске → `STOPPED` с причиной; `CHECKING` не останавливается; ответ на вопрос возвращает задачу в кандидаты; `WORKFLOW.md` с некорректным `retry` отклоняется с прежней рабочей версией; строки «попытка N из M» в UI.
+- [ ] **Step 3: Спецификация, дизайн / технические детали / риски / тесты:**
+  - «Дизайн» (~180–194): в пункте «Макет страницы «Запуски агентов»» упомянуть строки попыток и причину остановки reconcile.
+  - «Технические детали» (~209–214): в пунктах «Запуски агентов», «`WORKFLOW.md`», «Frontend запусков» и «Миграции» добавить `attempt`, `RetryPolicy`, `DispatchCandidate`, `AgentRunService.reconcile`, `LastRun`/`lastRunByTask`, `attemptLabel`/`limitExhausted`; в «Миграциях» — `attempt` в `changelog-1.4` (схема остаётся в итоговом виде, отдельного `add_column` нет).
+  - «Зависимости и риски»: повторы тратят токены (лимит `max-attempts`, задержка, выключенный по умолчанию диспетчер, `stop-all`); причина остановки reconcile не пишется для запусков чужих экземпляров; на уже развёрнутых БД правка `changelog-1.4` требует пересоздания схемы или сброса checksum.
+  - «Тестирование»: добавить строки про `RetryPolicy`, парсер `retry`, кандидатов на повтор, `reconcile`, `maxAttempts` в контроллере, Vitest для `attemptLabel`/`limitExhausted`/`AgentRunsPage`/`AgentRunLog`.
+- [ ] **Step 4: Макеты `uix/`.** Сверить `agent-runs.html` с реализованным UI (тексты, порядок строк, стили `muted`); расхождения — править макет, а не код, если не баг. Открыть `workspaces.html`, убедиться, что страница не затронута (правок нет — отметить в отчёте).
+- [ ] **Step 5: Остальная документация.** `README.md`: ключ `retry`, формула паузы, `STOPPED` не повторяется, reconcile и его причины, ограничение для чужих экземпляров, `attempt`/`maxAttempts` в `GET /api/v1/agent/run`. `docs/agent-guide.md`: агент может быть перезапущен после сбоя и остановлен при переводе задачи в `DONE`/Manual — вести работу идемпотентно. `docs/symphony-roadmap.md`: строка «Retry с backoff и reconcile» — «**Сделано**», этап 4 — «сделано» со ссылкой на дизайн, обновить блок «Где мы сейчас» и порядок. `WORKFLOW.md`: пример `retry` (если не добавлен в Task 2).
+- [ ] **Step 6: Проверка документации:** `grep -rn "этап 4|не повторяется" README.md docs/ WORKFLOW.md` — не осталось устаревших утверждений; все ссылки на файлы существуют (`ls` по путям из правок); имена и значения в документах совпадают с кодом (`grep` по `max-attempts`, `max-backoff`, `attempt`).
+- [ ] **Step 7: Отметить** чекбоксы выполненных шагов в этом плане.
+- [ ] **Step 8: Итоговая проверка:** `./gradlew test` и `cd frontend && npm test && npm run build` — PASS; прочитать итог (число тестов, пропущенные Testcontainers отметить в отчёте).
+- [ ] **Step 9: Commit** `Document retry and reconcile`.
