@@ -24,6 +24,7 @@ public class AgentRunResultMapper {
         AgentRunResponseDto dto = runMapper.entityToResponseDto(view.run());
         dto.setTaskTitle(view.taskTitle());
         dto.setTaskKey(view.taskKey());
+        dto.setMaxAttempts(view.maxAttempts());
         return dto;
     }
 }

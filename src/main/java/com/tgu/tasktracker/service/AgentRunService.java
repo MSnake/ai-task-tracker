@@ -13,6 +13,7 @@ import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
+import com.tgu.tasktracker.service.workflow.WorkflowService;
 import com.tgu.tasktracker.utils.TaskKeyUtils;
 
 import org.springframework.stereotype.Service;
@@ -37,19 +38,23 @@ public class AgentRunService {
     private final AgentProcessRegistry registry;
     private final TaskEntityService taskService;
     private final AppProperties properties;
+    private final WorkflowService workflowService;
 
     /**
      * Запуски по необязательным фильтрам, новые сверху, с названиями задач.
      */
     public Flux<AgentRunView> list(UUID taskId, AgentRunStatus status, Boolean active) {
         return Mono.zip(titles(), runService.search(taskId, status, active).collectList())
-                .flatMapMany(tuple -> Flux.fromIterable(tuple.getT2().stream()
-                        .map(run -> view(tuple.getT1(), run)).toList()));
+                .flatMapMany(tuple -> {
+                    int maxAttempts = maxAttempts();
+                    return Flux.fromIterable(tuple.getT2().stream()
+                            .map(run -> view(tuple.getT1(), run, maxAttempts)).toList());
+                });
     }
 
     public Mono<AgentRunView> get(UUID id) {
         return Mono.zip(titles(), runService.getById(id))
-                .map(tuple -> view(tuple.getT1(), tuple.getT2()));
+                .map(tuple -> view(tuple.getT1(), tuple.getT2(), maxAttempts()));
     }
 
     /**
@@ -154,13 +159,22 @@ public class AgentRunService {
         return taskService.findAllLight(null).collectMap(TaskEntity::getId, task -> task, HashMap::new);
     }
 
-    private static AgentRunView view(Map<UUID, TaskEntity> tasks, AgentRunEntity run) {
+    /** Лимит попыток из WORKFLOW.md; без рабочей версии файла — из {@code app.agent.retry}. */
+    private int maxAttempts() {
+        try {
+            return workflowService.current().retry().maxAttempts();
+        } catch (ImpossibleOperationException e) {
+            return properties.getAgent().getRetry().getMaxAttempts();
+        }
+    }
+
+    private static AgentRunView view(Map<UUID, TaskEntity> tasks, AgentRunEntity run, int maxAttempts) {
         TaskEntity task = Objects.isNull(run.getTaskId()) ? null : tasks.get(run.getTaskId());
         if (Objects.isNull(task)) {
-            return new AgentRunView(run, null, null);
+            return new AgentRunView(run, null, null, maxAttempts);
         }
         String key = Objects.isNull(task.getWorkspaceCode()) || Objects.isNull(task.getNumber())
                 ? null : TaskKeyUtils.format(task.getWorkspaceCode(), task.getNumber());
-        return new AgentRunView(run, task.getTitle(), key);
+        return new AgentRunView(run, task.getTitle(), key, maxAttempts);
     }
 }

@@ -14,6 +14,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,11 +30,13 @@ import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
+import com.tgu.tasktracker.service.workflow.WorkflowService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
 
 import reactor.core.publisher.Flux;
@@ -46,10 +52,14 @@ class AgentRunServiceTest {
     private final AppProperties properties = new AppProperties();
     private AgentRunService service;
 
+    @TempDir
+    Path dir;
+
     @BeforeEach
     void setUp() {
         properties.setInstanceId(INSTANCE_ID);
-        service = new AgentRunService(runService, registry, taskService, properties);
+        properties.getAgent().setWorkflowFile(dir.resolve("WORKFLOW.md").toString());
+        service = new AgentRunService(runService, registry, taskService, properties, new WorkflowService(properties));
         when(taskService.findAllLight(null)).thenReturn(Flux.just(createTestTask(TaskStatus.IN_PROGRESS)));
     }
 
@@ -72,6 +82,29 @@ class AgentRunServiceTest {
                 .expectNextMatches(view -> view.run().getTaskId().equals(TASK_ID)
                         && "Подготовить отчёт".equals(view.taskTitle()) && "TEAM-1".equals(view.taskKey()))
                 .expectNextMatches(view -> view.run().getTaskId() == null && view.taskTitle() == null && view.taskKey() == null)
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Список отдаёт лимит попыток из WORKFLOW.md")
+    void testListContainsMaxAttempts() throws IOException {
+        Files.writeString(dir.resolve("WORKFLOW.md"), "---\nretry: {max-attempts: 5}\n---\n", StandardCharsets.UTF_8);
+        when(runService.search(null, null, true)).thenReturn(Flux.just(active()));
+
+        StepVerifier.create(service.list(null, null, true))
+                .expectNextMatches(view -> view.maxAttempts() == 5)
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Без рабочего WORKFLOW.md лимит попыток берётся из app.agent.retry")
+    void testMaxAttemptsFallsBackToProperties() throws IOException {
+        Files.writeString(dir.resolve("WORKFLOW.md"), "---\nunknown-key: 1\n---\n", StandardCharsets.UTF_8);
+        properties.getAgent().getRetry().setMaxAttempts(7);
+        when(runService.search(null, null, true)).thenReturn(Flux.just(active()));
+
+        StepVerifier.create(service.list(null, null, true))
+                .expectNextMatches(view -> view.maxAttempts() == 7)
                 .verifyComplete();
     }
 

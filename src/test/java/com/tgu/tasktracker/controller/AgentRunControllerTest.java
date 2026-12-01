@@ -44,7 +44,21 @@ class AgentRunControllerTest {
     private AgentLogService logService;
 
     private AgentRunView view(AgentRunStatus status, boolean active) {
-        return new AgentRunView(createTestRun(status, active), "Подготовить отчёт", "TEAM-1");
+        return new AgentRunView(createTestRun(status, active), "Подготовить отчёт", "TEAM-1", 3);
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/agent/run отдаёт номер попытки и лимит попыток")
+    void testListContainsAttempts() {
+        AgentRunView withAttempt = view(AgentRunStatus.FAILED, false);
+        withAttempt.run().setAttempt(2);
+        when(runService.list(null, null, null)).thenReturn(Flux.just(withAttempt));
+
+        client.get().uri("/api/v1/agent/run").exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[0].attempt").isEqualTo(2)
+                .jsonPath("$[0].maxAttempts").isEqualTo(3);
     }
 
     @Test
