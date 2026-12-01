@@ -176,7 +176,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
           <tr class="is-selected">
             <td><div class="task"><span class="task__icon">?</span><div>Добавить экспорт в CSV<div class="muted">TASK · IN_PROGRESS</div></div></div></td>
             <td>pi<div class="muted">anthropic/claude-sonnet</div></td>
-            <td><span class="st st--running">RUNNING</span></td>
+            <td><span class="st st--running">RUNNING</span><div class="muted attempt" style="margin-top:2px">попытка 2 из 3</div></td>
             <td>26.11 21:02<div class="muted">12 м 08 с</div></td>
             <td><button class="stop-icon" aria-label="Остановить агента" title="Остановить агента"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.6C5.2 5 8.6 8.9 13.2 13.3"/><path d="M13 2.2C10.2 5.4 6 9.6 2.7 13.6"/></svg></button></td>
           </tr>
@@ -197,8 +197,20 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
           <tr>
             <td><div class="task"><span class="task__icon">?</span><div>Обновить README<div class="muted">TASK · CHECKING</div></div></div></td>
             <td>codex<div class="muted">gpt-5</div></td>
-            <td><span class="st st--failed">FAILED</span><div class="muted" style="margin-top:2px">код 1</div></td>
+            <td><span class="st st--failed">FAILED</span><div class="muted" style="margin-top:2px">код 1 · <span class="attempt">попытка 3 из 3</span></div><div class="muted limit" style="margin-top:2px">лимит исчерпан: ждёт изменения задачи</div></td>
             <td>26.11 18:12<div class="muted">1 м 40 с</div></td><td></td>
+          </tr>
+          <tr>
+            <td><div class="task"><span class="task__icon">?</span><div>Починить сборку frontend<div class="muted">TASK · IN_PROGRESS</div></div></div></td>
+            <td>pi<div class="muted">anthropic/claude-sonnet</div></td>
+            <td><span class="st st--failed">FAILED</span><div class="muted" style="margin-top:2px">код 1 · <span class="attempt">попытка 2 из 3</span></div></td>
+            <td>26.11 17:50<div class="muted">2 м 15 с</div></td><td></td>
+          </tr>
+          <tr>
+            <td><div class="task"><span class="task__icon">?</span><div>Обновить зависимости<div class="muted">TASK · DONE</div></div></div></td>
+            <td>claude<div class="muted">модель по умолчанию</div></td>
+            <td><span class="st st--stopped">STOPPED</span><div class="muted" style="margin-top:2px">задача переведена в DONE</div></td>
+            <td>26.11 17:20<div class="muted">6 м 41 с</div></td><td></td>
           </tr>
           <tr>
             <td><div class="task"><span class="task__icon">?</span><div>Миграция agent_run<div class="muted">TASK · IN_PROGRESS</div></div></div></td>
@@ -217,7 +229,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
         <div class="log__meta">
           <span>Агент: <b>pi</b> · anthropic/claude-sonnet</span><span>pid: <b class="mono">12345</b></span>
           <span>Запущен: <b>26.11.2026 21:02:14</b></span><span>Экземпляр: <b class="mono">host-a-7f3c</b></span>
-          <span>active: <b>true</b></span><span class="mono" style="grid-column:1/-1">logs/agent/agent-9c1…-20261126-210214.log</span>
+          <span>Попытка: <b>2 из 3</b> · active: <b>true</b></span><span class="mono" style="grid-column:1/-1">logs/agent/agent-9c1…-20261126-210214.log</span>
         </div>
         <div class="log__actions"><button class="btn btn--dark btn--sm">Остановить</button><span class="muted">Откроется подтверждение</span></div>
       </div>
@@ -265,6 +277,7 @@ tbody tr.is-selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 v
   <li>В строке активного запуска — иконка красного крестика (маленький нарисованный от руки крестик без обводки и круга (два неровных штриха, лёгкий наклон), <code>aria-label</code> «Остановить агента»); при <code>stop_requested</code> — disabled. Красный (<code>#d92d20</code>) — единственный цвет вне палитры, используется только для остановки. В панели лога остаётся текстовая кнопка «Остановить».</li>
   <li>Клик по строке открывает лог справа (как шторка Revision), повторный клик/✕ закрывает; у активного запуска лог обновляется polling-ом.</li>
   <li>На доске кнопка «Запуски агентов» (значок списка и подпись, стоит слева после значка запуска агента) открывает страницу запусков (бейдж — число активных запусков). На странице запусков вместо неё — кнопка «← Доска» слева в верхней панели, она видна всегда (в том числе при открытом логе) и возвращает на доску. Кнопок «Добавить задачу» и запуска агента на этой странице нет.</li>
+  <li><b>Повторы (этап 4):</b> под статусом, если <code>attempt &gt; 1</code>, — «попытка N из M» (muted; у FAILED — после «код 1 ·»); при <code>attempt = 1</code> строки нет. M — текущее <code>max-attempts</code> из <code>WORKFLOW.md</code> (поле <code>maxAttempts</code>). У FAILED с <code>attempt ≥ maxAttempts</code> добавляется «лимит исчерпан: ждёт изменения задачи» (вычисляется на клиенте). В шапке лога — «Попытка: N из M». Запуск, остановленный reconcile (задача перешла в DONE или получила метку Manual), — STOPPED с причиной «задача переведена в DONE» / «у задачи появилась метка Manual». Новых цветов и кнопок нет.</li>
 </ul>
 </body>
 </html>
