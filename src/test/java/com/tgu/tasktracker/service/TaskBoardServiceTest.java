@@ -1225,6 +1225,19 @@ class TaskBoardServiceTest {
                     select(Map.of(), noDueNew, dueLate, noDueOld, dueSoonNew, dueSoonOld));
         }
 
+        @Test
+        @DisplayName("Ответ человека на вопрос возвращает задачу из REVISION в кандидаты с первой попыткой")
+        void testAnswerReturnsTaskToCandidates() {
+            TaskEntity task = candidate(TaskStatus.REVISION, t0.plusSeconds(5));
+            Map<UUID, LastRun> runs = Map.of(task.getId(), success(t0.plusSeconds(10)));
+            assertTrue(select(runs, task).isEmpty());
+
+            task.setStatus(TaskStatus.IN_PROGRESS);
+            task.setLastModifyTime(t0.plusSeconds(60));
+
+            assertEquals(List.of(new DispatchCandidate(task, 1)), candidates(retry, runs, task));
+        }
+
         @Nested
         @DisplayName("Повтор сбойных запусков")
         class Retries {
