@@ -61,7 +61,14 @@ public class AgentLaunchService {
      * Запускает агента для одной задачи в каталоге задачи; задача с меткой Manual отклоняется.
      */
     public Mono<AgentRunEntity> runForTask(UUID taskId) {
-        return boardService.getTaskForAgent(taskId).flatMap(this::launchForTask);
+        return runForTask(taskId, 1);
+    }
+
+    /**
+     * Запускает агента для одной задачи с номером попытки (больше 1 — повтор диспетчером после сбоя).
+     */
+    public Mono<AgentRunEntity> runForTask(UUID taskId, int attempt) {
+        return boardService.getTaskForAgent(taskId).flatMap(task -> launchForTask(task, attempt));
     }
 
     /**
@@ -90,7 +97,7 @@ public class AgentLaunchService {
             List<TaskEntity> toStart = eligible.subList(0, Math.min(free, eligible.size()));
             int skipped = eligible.size() - toStart.size();
             return Flux.fromIterable(toStart)
-                    .flatMapSequential(task -> boardService.getTaskForAgent(task.getId()).flatMap(this::launchForTask)
+                    .flatMapSequential(task -> boardService.getTaskForAgent(task.getId()).flatMap(full -> launchForTask(full, 1))
                             .map(Optional::of)
                             .onErrorResume(e -> {
                                 log.warn("Пакетный запуск: не удалось запустить агента для задачи {}: {}", task.getId(),
@@ -124,8 +131,8 @@ public class AgentLaunchService {
      * Запуск для задачи: сначала регистрируется запуск (занимает частичный индекс активного запуска задачи), затем
      * готовится каталог (хуки), затем стартует процесс. Сбой подготовки переводит запуск в {@code FAILED}.
      */
-    private Mono<AgentRunEntity> launchForTask(TaskEntity task) {
-        return Mono.fromCallable(() -> prepare(task, workflowService.render(task)))
+    private Mono<AgentRunEntity> launchForTask(TaskEntity task, int attempt) {
+        return Mono.fromCallable(() -> prepare(task, workflowService.render(task), attempt))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(plan -> runService.register(plan.run())
                         .flatMap(saved -> directoryService.prepare(task)
@@ -144,7 +151,7 @@ public class AgentLaunchService {
         }
     }
 
-    private LaunchPlan prepare(TaskEntity task, String prompt) {
+    private LaunchPlan prepare(TaskEntity task, String prompt, int attempt) {
         ensureEnabled();
         AppProperties.Agent agent = properties.getAgent();
         AppProperties.Profile profile = resolveProfile(task.getAgent());
@@ -163,6 +170,7 @@ public class AgentLaunchService {
                 .status(AgentRunStatus.RUNNING)
                 .active(true)
                 .stopRequested(false)
+                .attempt(attempt)
                 .startedAt(now)
                 .build();
         return new LaunchPlan(run, command, logFile, profile.getName(), directory);

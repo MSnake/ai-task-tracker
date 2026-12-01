@@ -19,6 +19,7 @@ import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.entity.WorkspaceEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
@@ -26,10 +27,12 @@ import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapper;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
+import com.tgu.tasktracker.service.entity.AgentRunEntityService.LastRun;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
 import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
 import com.tgu.tasktracker.service.entity.WorkspaceEntityService;
+import com.tgu.tasktracker.service.workflow.RetryPolicy;
 import com.tgu.tasktracker.utils.validator.ArtifactValidator;
 import com.tgu.tasktracker.utils.validator.IconPayload;
 import com.tgu.tasktracker.utils.validator.IconValidator;
@@ -149,25 +152,37 @@ public class TaskBoardService {
     }
 
     /**
-     * Кандидаты диспетчера: задачи в одном из {@code statuses}, не Manual, которые ещё не запускались или изменены после
-     * завершения последнего запуска (иначе агент перезапускался бы бесконечно). Порядок: срок ({@code dueDate}) по
-     * возрастанию, задачи без срока в конце, затем время создания.
+     * Кандидаты диспетчера: не Manual, статус из списка активных. Задача без запусков или изменённая после завершения
+     * последнего запуска — обычный кандидат (попытка 1). Иначе — повтор (попытка + 1), если последний запуск
+     * {@code FAILED}, лимит попыток не исчерпан и пауза после сбоя прошла. Порядок: срок, затем время создания.
      *
-     * @param statuses     активные статусы из WORKFLOW.md
-     * @param lastFinished момент завершения последнего запуска по задачам
+     * @param statuses активные статусы из WORKFLOW.md
+     * @param lastRuns последний завершённый запуск по задачам
+     * @param retry    политика повтора
+     * @param now      текущее время
      */
-    public Flux<TaskEntity> listDispatchCandidates(Set<TaskStatus> statuses, Map<UUID, Instant> lastFinished) {
+    public Flux<DispatchCandidate> listDispatchCandidates(Set<TaskStatus> statuses, Map<UUID, LastRun> lastRuns,
+                                                          RetryPolicy retry, Instant now) {
         return taskService.findAllLight(null)
                 .filter(task -> !Boolean.TRUE.equals(task.getManual()))
                 .filter(task -> statuses.contains(task.getStatus()))
-                .filter(task -> changedSinceLastRun(task, lastFinished.get(task.getId())))
                 .sort(Comparator.comparing(TaskEntity::getDueDate, Comparator.nullsLast(Comparator.naturalOrder()))
-                        .thenComparing(TaskEntity::getCreateTime, Comparator.nullsLast(Comparator.naturalOrder())));
+                        .thenComparing(TaskEntity::getCreateTime, Comparator.nullsLast(Comparator.naturalOrder())))
+                .concatMap(task -> Mono.justOrEmpty(attemptFor(task, lastRuns.get(task.getId()), retry, now))
+                        .map(attempt -> new DispatchCandidate(task, attempt)));
     }
 
-    private static boolean changedSinceLastRun(TaskEntity task, Instant finishedAt) {
-        return Objects.isNull(finishedAt)
-                || (Objects.nonNull(task.getLastModifyTime()) && task.getLastModifyTime().isAfter(finishedAt));
+    private static Optional<Integer> attemptFor(TaskEntity task, LastRun last, RetryPolicy retry, Instant now) {
+        if (Objects.isNull(last) || changedSince(task, last.finishedAt())) {
+            return Optional.of(1);
+        }
+        boolean retryDue = last.status() == AgentRunStatus.FAILED && last.attempt() < retry.maxAttempts()
+                && !last.finishedAt().plus(retry.delayAfter(last.attempt())).isAfter(now);
+        return retryDue ? Optional.of(last.attempt() + 1) : Optional.empty();
+    }
+
+    private static boolean changedSince(TaskEntity task, Instant finishedAt) {
+        return Objects.nonNull(task.getLastModifyTime()) && task.getLastModifyTime().isAfter(finishedAt);
     }
 
     /**

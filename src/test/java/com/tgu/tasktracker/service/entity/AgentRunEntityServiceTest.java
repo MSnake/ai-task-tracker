@@ -158,33 +158,6 @@ class AgentRunEntityServiceTest {
     }
 
     @Nested
-    @DisplayName("Время последнего завершения запуска по задачам")
-    class LastFinishedByTask {
-
-        @Test
-        @DisplayName("Проекции превращаются в карту «задача → момент завершения»")
-        void testLastFinishedByTaskOk() {
-            UUID otherTask = UUID.randomUUID();
-            when(repository.findLastFinishedByTask()).thenReturn(Flux.just(
-                    new TaskLastRun(TASK_ID, 1_700_000_000_000L, "FAILED", 1),
-                    new TaskLastRun(otherTask, 1_700_000_005_000L, "SUCCESS", 1)));
-
-            StepVerifier.create(service.lastFinishedByTask())
-                    .expectNext(Map.of(TASK_ID, Instant.ofEpochMilli(1_700_000_000_000L),
-                            otherTask, Instant.ofEpochMilli(1_700_000_005_000L)))
-                    .verifyComplete();
-        }
-
-        @Test
-        @DisplayName("Нет завершённых запусков — пустая карта")
-        void testLastFinishedByTaskEmpty() {
-            when(repository.findLastFinishedByTask()).thenReturn(Flux.empty());
-
-            StepVerifier.create(service.lastFinishedByTask()).expectNext(Map.of()).verifyComplete();
-        }
-    }
-
-    @Nested
     @DisplayName("Последний запуск по задачам")
     class LastRunByTask {
 

@@ -102,6 +102,16 @@ class AgentLaunchServiceTest {
     }
 
     @Test
+    @DisplayName("Запуск с номером попытки записывает его в запуск")
+    void testRunForTaskWithAttempt() {
+        StepVerifier.create(service.runForTask(TASK_ID, 2)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<AgentRunEntity> registered = ArgumentCaptor.forClass(AgentRunEntity.class);
+        verify(runService).register(registered.capture());
+        assertEquals(2, registered.getValue().getAttempt());
+    }
+
+    @Test
     @DisplayName("Запуск для задачи подставляет её идентификатор в задание")
     @SuppressWarnings("unchecked")
     void testRunForTask() throws IOException {
@@ -124,6 +134,7 @@ class AgentLaunchServiceTest {
         assertEquals(AgentRunStatus.RUNNING, run.getStatus());
         assertEquals(Boolean.TRUE, run.getActive());
         assertEquals(Boolean.FALSE, run.getStopRequested());
+        assertEquals(1, run.getAttempt());
         assertEquals(INSTANCE_ID, run.getInstanceId());
         assertTrue(run.getLogFile().startsWith("logs/agent/agent-" + TASK_ID));
         verify(runService).updatePid(RUN_ID, 4242L);

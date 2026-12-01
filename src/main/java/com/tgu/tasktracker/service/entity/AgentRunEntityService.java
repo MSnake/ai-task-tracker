@@ -67,14 +67,6 @@ public class AgentRunEntityService extends BaseEntityService<AgentRunEntity, UUI
     }
 
     /**
-     * Момент завершения последнего запуска по каждой задаче; у задач без завершённых запусков записи нет.
-     */
-    public Mono<Map<UUID, Instant>> lastFinishedByTask() {
-        return repository.findLastFinishedByTask()
-                .collectMap(TaskLastRun::taskId, run -> Instant.ofEpochMilli(run.finishedAt()));
-    }
-
-    /**
      * Последний завершённый запуск задачи: момент завершения, статус и номер попытки.
      *
      * @param finishedAt момент завершения

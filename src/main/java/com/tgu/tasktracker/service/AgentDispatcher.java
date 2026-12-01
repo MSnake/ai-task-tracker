@@ -15,6 +15,7 @@ import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
+import com.tgu.tasktracker.service.entity.AgentRunEntityService.LastRun;
 import com.tgu.tasktracker.service.workflow.WorkflowConfig;
 import com.tgu.tasktracker.service.workflow.WorkflowService;
 
@@ -95,7 +96,7 @@ public class AgentDispatcher {
                 log.warn("Диспетчер: тик пропущен, WORKFLOW.md недоступен: {}", e.getMessage());
                 return Mono.just(0);
             }
-            return Mono.zip(runService.findActive().collectList(), runService.lastFinishedByTask())
+            return Mono.zip(runService.findActive().collectList(), runService.lastRunByTask())
                     .flatMap(tuple -> launch(workflow, tuple.getT1(), tuple.getT2()));
         });
     }
@@ -109,7 +110,7 @@ public class AgentDispatcher {
     }
 
     private Mono<Integer> launch(WorkflowConfig workflow, List<AgentRunEntity> active,
-                                 Map<UUID, Instant> lastFinished) {
+                                 Map<UUID, LastRun> lastRuns) {
         int free = Math.max(0, workflow.maxConcurrent() - active.size());
         if (free == 0) {
             log.debug("Диспетчер: свободных слотов нет (активных запусков {})", active.size());
@@ -117,13 +118,19 @@ public class AgentDispatcher {
         }
         Set<UUID> busy = active.stream().map(AgentRunEntity::getTaskId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return boardService.listDispatchCandidates(workflow.activeStatuses(), lastFinished)
-                .filter(task -> !busy.contains(task.getId()))
+        return boardService.listDispatchCandidates(workflow.activeStatuses(), lastRuns, workflow.retry(), Instant.now())
+                .filter(candidate -> !busy.contains(candidate.task().getId()))
                 .take(free)
-                .flatMap(task -> launchService.runForTask(task.getId())
+                .flatMap(candidate -> launchService.runForTask(candidate.task().getId(), candidate.attempt())
+                        .doOnSuccess(run -> {
+                            if (candidate.attempt() > 1) {
+                                log.info("Диспетчер: повтор запуска, задача {}, попытка {} из {}", candidate.task().getId(),
+                                        candidate.attempt(), workflow.retry().maxAttempts());
+                            }
+                        })
                         .map(run -> 1)
                         .onErrorResume(e -> {
-                            log.warn("Диспетчер: не удалось запустить агента для задачи {}: {}", task.getId(),
+                            log.warn("Диспетчер: не удалось запустить агента для задачи {}: {}", candidate.task().getId(),
                                     e.getMessage());
                             return Mono.just(0);
                         }), LAUNCH_PARALLELISM)

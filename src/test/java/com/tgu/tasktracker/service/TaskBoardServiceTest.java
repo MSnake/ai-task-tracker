@@ -27,6 +27,7 @@ import com.tgu.tasktracker.dao.model.entity.TaskArtifactEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
@@ -36,10 +37,12 @@ import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
+import com.tgu.tasktracker.service.entity.AgentRunEntityService.LastRun;
 import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
 import com.tgu.tasktracker.service.entity.WorkspaceEntityService;
+import com.tgu.tasktracker.service.workflow.RetryPolicy;
 import com.tgu.tasktracker.utils.validator.ArtifactValidator;
 import com.tgu.tasktracker.utils.validator.IconValidator;
 import com.tgu.tasktracker.utils.validator.QuestionTextValidator;
@@ -1115,7 +1118,9 @@ class TaskBoardServiceTest {
     class DispatchCandidates {
 
         private final Instant t0 = Instant.parse("2026-11-29T10:00:00Z");
+        private final Instant now = t0.plusSeconds(3600);
         private final Set<TaskStatus> active = EnumSet.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE, TaskStatus.IN_PROGRESS);
+        private final RetryPolicy retry = new RetryPolicy(3, Duration.ofMinutes(1), Duration.ofMinutes(10));
 
         private TaskEntity candidate(TaskStatus status, Instant modified) {
             TaskEntity task = createTestTask(status);
@@ -1126,17 +1131,29 @@ class TaskBoardServiceTest {
             return task;
         }
 
-        private List<TaskEntity> select(Map<UUID, Instant> lastFinished, TaskEntity... tasks) {
+        private LastRun lastRun(Instant finishedAt, AgentRunStatus status, int attempt) {
+            return new LastRun(finishedAt, status, attempt);
+        }
+
+        private LastRun success(Instant finishedAt) {
+            return lastRun(finishedAt, AgentRunStatus.SUCCESS, 1);
+        }
+
+        private List<DispatchCandidate> candidates(RetryPolicy policy, Map<UUID, LastRun> lastRuns, TaskEntity... tasks) {
             when(taskService.findAllLight(null)).thenReturn(Flux.just(tasks));
-            return service.listDispatchCandidates(active, lastFinished).collectList().block();
+            return service.listDispatchCandidates(active, lastRuns, policy, now).collectList().block();
+        }
+
+        private List<TaskEntity> select(Map<UUID, LastRun> lastRuns, TaskEntity... tasks) {
+            return candidates(retry, lastRuns, tasks).stream().map(DispatchCandidate::task).toList();
         }
 
         @Test
-        @DisplayName("Задача без запусков — кандидат")
+        @DisplayName("Задача без запусков — кандидат с первой попыткой")
         void testNeverRun() {
             TaskEntity task = candidate(TaskStatus.BACKLOG, t0);
 
-            assertEquals(List.of(task), select(Map.of(), task));
+            assertEquals(List.of(new DispatchCandidate(task, 1)), candidates(retry, Map.of(), task));
         }
 
         @Test
@@ -1144,7 +1161,7 @@ class TaskBoardServiceTest {
         void testModifiedAfterRun() {
             TaskEntity task = candidate(TaskStatus.IN_PROGRESS, t0.plusSeconds(60));
 
-            assertEquals(List.of(task), select(Map.of(task.getId(), t0.plusSeconds(10)), task));
+            assertEquals(List.of(task), select(Map.of(task.getId(), success(t0.plusSeconds(10))), task));
         }
 
         @Test
@@ -1152,7 +1169,7 @@ class TaskBoardServiceTest {
         void testNotModifiedSinceRun() {
             TaskEntity task = candidate(TaskStatus.IN_PROGRESS, t0.plusSeconds(5));
 
-            assertTrue(select(Map.of(task.getId(), t0.plusSeconds(10)), task).isEmpty());
+            assertTrue(select(Map.of(task.getId(), success(t0.plusSeconds(10))), task).isEmpty());
         }
 
         @Test
@@ -1160,7 +1177,7 @@ class TaskBoardServiceTest {
         void testModifiedEqualsFinished() {
             TaskEntity task = candidate(TaskStatus.ANALYSE, t0.plusSeconds(10));
 
-            assertTrue(select(Map.of(task.getId(), t0.plusSeconds(10)), task).isEmpty());
+            assertTrue(select(Map.of(task.getId(), success(t0.plusSeconds(10))), task).isEmpty());
         }
 
         @Test
@@ -1168,7 +1185,7 @@ class TaskBoardServiceTest {
         void testNullLastModifyWithRun() {
             TaskEntity task = candidate(TaskStatus.ANALYSE, null);
 
-            assertTrue(select(Map.of(task.getId(), t0), task).isEmpty());
+            assertTrue(select(Map.of(task.getId(), success(t0)), task).isEmpty());
         }
 
         @Test
@@ -1206,6 +1223,99 @@ class TaskBoardServiceTest {
 
             assertEquals(List.of(dueSoonOld, dueSoonNew, dueLate, noDueOld, noDueNew),
                     select(Map.of(), noDueNew, dueLate, noDueOld, dueSoonNew, dueSoonOld));
+        }
+
+        @Nested
+        @DisplayName("Повтор сбойных запусков")
+        class Retries {
+
+            private TaskEntity unchanged() {
+                return candidate(TaskStatus.IN_PROGRESS, t0);
+            }
+
+            @Test
+            @DisplayName("Пауза прошла — повтор со следующей попыткой")
+            void testRetryAfterBackoff() {
+                TaskEntity task = unchanged();
+                Map<UUID, LastRun> runs = Map.of(task.getId(), lastRun(now.minusSeconds(120), AgentRunStatus.FAILED, 1));
+
+                assertEquals(List.of(new DispatchCandidate(task, 2)), candidates(retry, runs, task));
+            }
+
+            @Test
+            @DisplayName("Пауза растёт: после второй попытки нужно 2 минуты")
+            void testBackoffGrows() {
+                TaskEntity task = unchanged();
+
+                assertTrue(candidates(retry, Map.of(task.getId(), lastRun(now.minusSeconds(90), AgentRunStatus.FAILED, 2)),
+                        task).isEmpty());
+                assertEquals(List.of(new DispatchCandidate(task, 3)), candidates(retry,
+                        Map.of(task.getId(), lastRun(now.minusSeconds(120), AgentRunStatus.FAILED, 2)), task));
+            }
+
+            @Test
+            @DisplayName("Пауза не прошла — не кандидат")
+            void testNoRetryBeforeBackoff() {
+                TaskEntity task = unchanged();
+
+                assertTrue(candidates(retry, Map.of(task.getId(),
+                        lastRun(now.minusSeconds(30), AgentRunStatus.FAILED, 1)), task).isEmpty());
+            }
+
+            @Test
+            @DisplayName("Лимит попыток исчерпан — не кандидат")
+            void testNoRetryWhenLimitReached() {
+                TaskEntity task = unchanged();
+
+                assertTrue(candidates(retry, Map.of(task.getId(),
+                        lastRun(now.minus(Duration.ofHours(1)), AgentRunStatus.FAILED, 3)), task).isEmpty());
+            }
+
+            @Test
+            @DisplayName("Задачу изменили после сбоя — счётчик сбрасывается")
+            void testChangedTaskResetsAttempt() {
+                TaskEntity task = candidate(TaskStatus.IN_PROGRESS, t0.plusSeconds(3000));
+                Map<UUID, LastRun> runs = Map.of(task.getId(), lastRun(t0.plusSeconds(2000), AgentRunStatus.FAILED, 3));
+
+                assertEquals(List.of(new DispatchCandidate(task, 1)), candidates(retry, runs, task));
+            }
+
+            @Test
+            @DisplayName("Остановленный и успешный запуск не повторяются")
+            void testNoRetryAfterStoppedOrSuccess() {
+                TaskEntity stopped = unchanged();
+                TaskEntity done = unchanged();
+                Map<UUID, LastRun> runs = Map.of(
+                        stopped.getId(), lastRun(now.minus(Duration.ofHours(1)), AgentRunStatus.STOPPED, 1),
+                        done.getId(), lastRun(now.minus(Duration.ofHours(1)), AgentRunStatus.SUCCESS, 1));
+
+                assertTrue(candidates(retry, runs, stopped, done).isEmpty());
+            }
+
+            @Test
+            @DisplayName("Задача в неактивном статусе или с Manual после сбоя не повторяется")
+            void testNoRetryForNonActiveOrManual() {
+                TaskEntity checking = candidate(TaskStatus.CHECKING, t0);
+                TaskEntity revision = candidate(TaskStatus.REVISION, t0);
+                TaskEntity done = candidate(TaskStatus.DONE, t0);
+                TaskEntity manual = unchanged();
+                manual.setManual(true);
+                LastRun failed = lastRun(now.minus(Duration.ofHours(1)), AgentRunStatus.FAILED, 1);
+                Map<UUID, LastRun> runs = Map.of(checking.getId(), failed, revision.getId(), failed,
+                        done.getId(), failed, manual.getId(), failed);
+
+                assertTrue(candidates(retry, runs, checking, revision, done, manual).isEmpty());
+            }
+
+            @Test
+            @DisplayName("max-attempts = 1 — повтор выключен")
+            void testMaxAttemptsOneDisablesRetry() {
+                TaskEntity task = unchanged();
+                RetryPolicy off = new RetryPolicy(1, Duration.ofMinutes(1), Duration.ofMinutes(10));
+
+                assertTrue(candidates(off, Map.of(task.getId(),
+                        lastRun(now.minus(Duration.ofHours(1)), AgentRunStatus.FAILED, 1)), task).isEmpty());
+            }
         }
     }
 }
