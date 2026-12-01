@@ -253,6 +253,19 @@ public class AppProperties {
             this.name = name;
             this.command = command;
         }
+
+        /** Формат журнала вывода агента: как показывать лог запуска. */
+        private LogFormat logFormat = LogFormat.TEXT;
+    }
+
+    /** Формат журнала вывода агента. */
+    public enum LogFormat {
+
+        /** Текст как есть (по умолчанию). */
+        TEXT,
+
+        /** Построчный JSON-поток {@code pi --mode json}: показываются вызовы инструментов и текст ассистента. */
+        PI_JSON
     }
 
     /** Формат вывода команды списка моделей. */

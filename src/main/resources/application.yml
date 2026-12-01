@@ -54,7 +54,9 @@ app:
     profiles:
       - id: pi
         name: pi
-        command: [pi, -p, "{prompt}"]
+        # --mode json: построчный поток событий (вызовы инструментов, текст ответа) - признак, что агент работает, а не завис
+        command: [pi, --mode, json, -p, "{prompt}"]
+        log-format: PI_JSON
         model-args: [--model, "{model}"]
         models-command: [pi, --list-models]
         models-format: TABLE
