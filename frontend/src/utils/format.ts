@@ -1,3 +1,5 @@
+import type { AgentRun } from '../api/types';
+
 const pad = (value: number) => String(value).padStart(2, '0');
 
 /** Дата заведения/изменения в локальном часовом поясе: дд.мм.гггг. */
@@ -50,4 +52,29 @@ export function formatDuration(startIso: string, endIso?: string | null, now: Da
     return `${minutes} м ${pad(seconds % 60)} с`;
   }
   return `${seconds} с`;
+}
+
+/** Номер попытки для повтора: «2 из 3» (без лимита — «2»); у первой попытки и без номера — null. */
+export function attemptText(run: Pick<AgentRun, 'attempt' | 'maxAttempts'>): string | null {
+  if (!run.attempt || run.attempt <= 1) {
+    return null;
+  }
+  return run.maxAttempts ? `${run.attempt} из ${run.maxAttempts}` : String(run.attempt);
+}
+
+/** Подпись попытки под статусом: «попытка 2 из 3» либо null. */
+export function attemptLabel(run: Pick<AgentRun, 'attempt' | 'maxAttempts'>): string | null {
+  const text = attemptText(run);
+  return text ? `попытка ${text}` : null;
+}
+
+/** Сбойный запуск на последней попытке при включённых повторах: задача ждёт изменения человеком. */
+export function limitExhausted(run: Pick<AgentRun, 'status' | 'attempt' | 'maxAttempts'>): boolean {
+  return (
+    run.status === 'FAILED' &&
+    !!run.attempt &&
+    !!run.maxAttempts &&
+    run.maxAttempts > 1 &&
+    run.attempt >= run.maxAttempts
+  );
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { AgentRun } from '../api/types';
 import { useAgentRunLog, useStopAgentRun } from '../hooks';
-import { formatDateTime } from '../utils/format';
+import { attemptText, formatDateTime } from '../utils/format';
 import { AgentRunStatusBadge } from './AgentRunStatusBadge';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -52,6 +52,11 @@ export function AgentRunLog({ run, onClose }: Props) {
             Экземпляр: <b className="mono">{run.instanceId}</b>
           </span>
           <span>
+            {attemptText(run) && (
+              <>
+                Попытка: <b>{attemptText(run)}</b> ·{' '}
+              </>
+            )}
             active: <b>{String(run.active)}</b>
           </span>
           {run.directoryPath && (

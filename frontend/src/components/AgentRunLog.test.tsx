@@ -68,4 +68,18 @@ describe('AgentRunLog', () => {
 
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('при повторе в шапке показывается «Попытка: N из M»', async () => {
+    setup(makeRun({ attempt: 2, maxAttempts: 3 }));
+    await screen.findByText(/строка 1/);
+
+    expect(screen.getByText(/Попытка:/)).toHaveTextContent('Попытка: 2 из 3');
+  });
+
+  it('у первой попытки пункта «Попытка» нет', async () => {
+    setup(makeRun({ attempt: 1, maxAttempts: 3 }));
+    await screen.findByText(/строка 1/);
+
+    expect(screen.queryByText(/Попытка:/)).not.toBeInTheDocument();
+  });
 });

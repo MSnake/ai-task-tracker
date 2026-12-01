@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import type { AgentRun, AgentRunFilter } from '../api/types';
 import { useActiveAgentRunCount, useAgentRuns, useDispatcherStatus, useStopAgentRun, useStopAllAgentRuns } from '../hooks';
-import { formatDateTime, formatDuration } from '../utils/format';
+import { attemptLabel, formatDateTime, formatDuration, limitExhausted } from '../utils/format';
 import { AgentRunLog } from './AgentRunLog';
 import { AgentRunStatusBadge } from './AgentRunStatusBadge';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -22,6 +22,19 @@ const FILTERS: { label: string; filter: AgentRunFilter }[] = [
 ];
 
 const COLUMNS = 5;
+
+/** Строка под статусом: «код N» у завершённого запуска и «попытка N из M» у повтора. */
+function statusDetails(run: AgentRun): string {
+  const parts: string[] = [];
+  if (!run.active && run.exitCode !== null && run.exitCode !== undefined) {
+    parts.push(`код ${run.exitCode}`);
+  }
+  const attempt = attemptLabel(run);
+  if (attempt) {
+    parts.push(attempt);
+  }
+  return parts.join(' · ');
+}
 
 /** Страница «Запуски агентов»: таблица запусков, остановка и лог выбранного запуска. */
 export function AgentRunsPage({ onBack }: Props) {
@@ -62,9 +75,8 @@ export function AgentRunsPage({ onBack }: Props) {
       </td>
       <td>
         <AgentRunStatusBadge run={run} />
-        {!run.active && run.exitCode !== null && run.exitCode !== undefined && (
-          <div className="muted">код {run.exitCode}</div>
-        )}
+        {statusDetails(run) && <div className="muted">{statusDetails(run)}</div>}
+        {limitExhausted(run) && <div className="muted">лимит исчерпан: ждёт изменения задачи</div>}
       </td>
       <td>
         {formatDateTime(run.startedAt)}

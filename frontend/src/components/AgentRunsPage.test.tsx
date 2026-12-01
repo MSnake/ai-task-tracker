@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
+import type { AgentRun } from '../api/types';
 import { makeRun } from '../test/fixtures';
 import { AgentRunsPage } from './AgentRunsPage';
 import { ToastProvider } from './Toast';
@@ -19,8 +20,8 @@ const runs = [
     finishedAt: '2026-11-26T18:03:00Z' }),
 ];
 
-function setup(onBack = vi.fn(), options: { dispatcherEnabled?: boolean; hasActive?: boolean } = {}) {
-  const { dispatcherEnabled = true, hasActive = true } = options;
+function setup(onBack = vi.fn(), options: { dispatcherEnabled?: boolean; hasActive?: boolean; runs?: AgentRun[] } = {}) {
+  const { dispatcherEnabled = true, hasActive = true, runs: data = runs } = options;
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url.endsWith('/agent/dispatcher')) {
       return json({ enabled: dispatcherEnabled, interval: 'PT30S', lastTickAt: null });
@@ -37,7 +38,7 @@ function setup(onBack = vi.fn(), options: { dispatcherEnabled?: boolean; hasActi
     if (init?.method === 'POST') {
       return json({ ...runs[0], status: 'STOPPED', active: false });
     }
-    return json(runs);
+    return json(data);
   });
   vi.stubGlobal('fetch', fetchMock);
   render(
@@ -207,5 +208,30 @@ describe('AgentRunsPage', () => {
     await waitFor(() => expect(calls(fetchMock)).toContain('/api/v1/agent/run?active=true'));
 
     expect(screen.queryByRole('button', { name: 'Остановить всех агентов' })).not.toBeInTheDocument();
+  });
+
+  describe('попытки', () => {
+    it('повтор: «попытка N из M» под статусом активного запуска', async () => {
+      setup(vi.fn(), { runs: [makeRun({ attempt: 2, maxAttempts: 3 })] });
+
+      expect(await screen.findByText('попытка 2 из 3')).toBeInTheDocument();
+    });
+
+    it('сбой на последней попытке: код, попытка и «лимит исчерпан»', async () => {
+      setup(vi.fn(), {
+        runs: [makeRun({ status: 'FAILED', active: false, exitCode: 1, attempt: 3, maxAttempts: 3,
+          finishedAt: '2026-11-26T18:03:00Z' })],
+      });
+
+      expect(await screen.findByText('код 1 · попытка 3 из 3')).toBeInTheDocument();
+      expect(screen.getByText('лимит исчерпан: ждёт изменения задачи')).toBeInTheDocument();
+    });
+
+    it('первая попытка: строки про попытку нет', async () => {
+      setup(vi.fn(), { runs: [makeRun({ attempt: 1, maxAttempts: 3 })] });
+
+      await screen.findByText('Подготовить отчёт');
+      expect(screen.queryByText(/попытка/)).not.toBeInTheDocument();
+    });
   });
 });
