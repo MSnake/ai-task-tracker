@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -44,6 +45,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.InOrder;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -56,6 +58,7 @@ class AgentDispatcherTest {
     private final TaskBoardService boardService = mock(TaskBoardService.class);
     private final AgentRunEntityService runService = mock(AgentRunEntityService.class);
     private final AgentLaunchService launchService = mock(AgentLaunchService.class);
+    private final AgentRunService agentRunService = mock(AgentRunService.class);
     private AgentDispatcher dispatcher;
 
     @TempDir
@@ -67,7 +70,8 @@ class AgentDispatcherTest {
         properties.getAgent().setMaxConcurrent(3);
         properties.getAgent().getDispatcher().setEnabled(true);
         dispatcher = new AgentDispatcher(properties, new WorkflowService(properties), boardService, runService,
-                launchService);
+                launchService, agentRunService);
+        when(agentRunService.reconcile()).thenReturn(Mono.just(0));
         when(runService.findActive()).thenReturn(Flux.empty());
         when(runService.lastRunByTask()).thenReturn(Mono.just(Map.of()));
         when(boardService.listDispatchCandidates(any(), any(), any(), any())).thenReturn(Flux.empty());
@@ -97,7 +101,7 @@ class AgentDispatcherTest {
 
             StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();
 
-            verifyNoInteractions(boardService, runService, launchService);
+            verifyNoInteractions(boardService, runService, launchService, agentRunService);
         }
     }
 
@@ -200,6 +204,60 @@ class AgentDispatcherTest {
 
             verify(boardService).listDispatchCandidates(any(), any(),
                     eq(new RetryPolicy(5, Duration.ofSeconds(30), Duration.ofMinutes(5))), any(Instant.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Reconcile")
+    class Reconcile {
+
+        @Test
+        @DisplayName("Выполняется до выбора кандидатов")
+        void testReconcileRunsBeforeLaunch() {
+            when(agentRunService.reconcile()).thenReturn(Mono.just(1));
+
+            StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();
+
+            InOrder order = inOrder(agentRunService, boardService);
+            order.verify(agentRunService).reconcile();
+            order.verify(boardService).listDispatchCandidates(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Сбой reconcile не мешает запуску новых агентов")
+        void testReconcileFailureDoesNotBlockLaunch() {
+            TaskEntity candidate = task();
+            when(agentRunService.reconcile()).thenReturn(Mono.error(new IllegalStateException("db")));
+            when(boardService.listDispatchCandidates(any(), any(), any(), any()))
+                    .thenReturn(Flux.just(new DispatchCandidate(candidate, 1)));
+
+            StepVerifier.create(dispatcher.dispatch()).expectNext(1).verifyComplete();
+
+            verify(launchService).runForTask(candidate.getId(), 1);
+        }
+
+        @Test
+        @DisplayName("Выполняется, даже когда свободных слотов нет")
+        void testReconcileRunsWithoutFreeSlots() {
+            when(runService.findActive()).thenReturn(Flux.just(activeRun(UUID.randomUUID()),
+                    activeRun(UUID.randomUUID()), activeRun(UUID.randomUUID())));
+
+            StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();
+
+            verify(agentRunService).reconcile();
+        }
+
+        @Test
+        @DisplayName("Выключенный диспетчер и невалидный WORKFLOW.md не вызывают reconcile")
+        void testDisabledOrInvalidWorkflowSkipsReconcile() throws IOException {
+            properties.getAgent().getDispatcher().setEnabled(false);
+            StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();
+
+            properties.getAgent().getDispatcher().setEnabled(true);
+            Files.writeString(dir.resolve("WORKFLOW.md"), "---\nunknown-key: 1\n---\n", StandardCharsets.UTF_8);
+            StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();
+
+            verifyNoInteractions(agentRunService);
         }
     }
 

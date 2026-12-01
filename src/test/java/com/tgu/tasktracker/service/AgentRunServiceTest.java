@@ -15,9 +15,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -27,6 +29,7 @@ import com.tgu.tasktracker.service.entity.TaskEntityService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
@@ -213,5 +216,140 @@ class AgentRunServiceTest {
         StepVerifier.create(service.stopAll()).expectNext(1).verifyComplete();
 
         verify(runService, never()).requestStop(requested.getId());
+    }
+
+    @Nested
+    @DisplayName("Reconcile: остановка запусков у завершённых и Manual-задач")
+    class Reconcile {
+
+        private TaskEntity task(TaskStatus status, boolean manual) {
+            TaskEntity task = createTestTask(status);
+            task.setId(UUID.randomUUID());
+            task.setManual(manual);
+            return task;
+        }
+
+        private AgentRunEntity runOf(TaskEntity task) {
+            AgentRunEntity run = foreign();
+            run.setTaskId(task.getId());
+            return run;
+        }
+
+        private AgentRunEntity localRunOf(TaskEntity task) {
+            AgentRunEntity run = runOf(task);
+            run.setInstanceId(INSTANCE_ID);
+            return run;
+        }
+
+        @Test
+        @DisplayName("Запуск задачи в DONE останавливается с причиной")
+        void testStopsRunOfDoneTask() {
+            TaskEntity done = task(TaskStatus.DONE, false);
+            AgentRunEntity run = localRunOf(done);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(done));
+            when(runService.findActive()).thenReturn(Flux.just(run));
+            when(registry.find(run.getId())).thenReturn(Optional.of(mock(Process.class)));
+            when(runService.finishIfActive(run.getId(), AgentRunStatus.STOPPED, null, "задача переведена в DONE"))
+                    .thenReturn(Mono.just(true));
+            when(registry.destroy(run.getId())).thenReturn(true);
+
+            StepVerifier.create(service.reconcile()).expectNext(1).verifyComplete();
+
+            InOrder order = inOrder(runService, registry);
+            order.verify(runService).finishIfActive(run.getId(), AgentRunStatus.STOPPED, null, "задача переведена в DONE");
+            order.verify(registry).destroy(run.getId());
+        }
+
+        @Test
+        @DisplayName("Запуск Manual-задачи останавливается с причиной")
+        void testStopsRunOfManualTask() {
+            TaskEntity manual = task(TaskStatus.IN_PROGRESS, true);
+            AgentRunEntity run = localRunOf(manual);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(manual));
+            when(runService.findActive()).thenReturn(Flux.just(run));
+            when(registry.find(run.getId())).thenReturn(Optional.of(mock(Process.class)));
+            when(runService.finishIfActive(any(), any(), any(), any())).thenReturn(Mono.just(true));
+            when(registry.destroy(run.getId())).thenReturn(true);
+
+            StepVerifier.create(service.reconcile()).expectNext(1).verifyComplete();
+
+            verify(runService).finishIfActive(run.getId(), AgentRunStatus.STOPPED, null,
+                    "у задачи появилась метка Manual");
+        }
+
+        @Test
+        @DisplayName("Запуск задачи в CHECKING и обычной активной задачи не трогается")
+        void testKeepsRunOfCheckingTask() {
+            TaskEntity checking = task(TaskStatus.CHECKING, false);
+            TaskEntity working = task(TaskStatus.IN_PROGRESS, false);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(checking, working));
+            when(runService.findActive()).thenReturn(Flux.just(runOf(checking), runOf(working)));
+
+            StepVerifier.create(service.reconcile()).expectNext(0).verifyComplete();
+
+            verify(runService, never()).requestStop(any());
+            verify(runService, never()).finishIfActive(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Запуск с уже запрошенной остановкой пропускается")
+        void testSkipsRunWithStopRequested() {
+            TaskEntity done = task(TaskStatus.DONE, false);
+            AgentRunEntity run = runOf(done);
+            run.setStopRequested(true);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(done));
+            when(runService.findActive()).thenReturn(Flux.just(run));
+
+            StepVerifier.create(service.reconcile()).expectNext(0).verifyComplete();
+
+            verify(runService, never()).requestStop(any());
+        }
+
+        @Test
+        @DisplayName("Запуск без задачи и запуск несуществующей задачи не трогаются")
+        void testIgnoresRunWithoutTaskOrWithMissingTask() {
+            AgentRunEntity noTask = foreign();
+            noTask.setTaskId(null);
+            AgentRunEntity missing = foreign();
+            missing.setTaskId(UUID.randomUUID());
+            when(taskService.findAllLight(null)).thenReturn(Flux.empty());
+            when(runService.findActive()).thenReturn(Flux.just(noTask, missing));
+
+            StepVerifier.create(service.reconcile()).expectNext(0).verifyComplete();
+
+            verify(runService, never()).requestStop(any());
+        }
+
+        @Test
+        @DisplayName("Запуск другого экземпляра получает запрос остановки")
+        void testRemoteRunGetsStopRequest() {
+            TaskEntity done = task(TaskStatus.DONE, false);
+            AgentRunEntity run = runOf(done);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(done));
+            when(runService.findActive()).thenReturn(Flux.just(run));
+            when(registry.find(run.getId())).thenReturn(Optional.empty());
+            when(runService.requestStop(run.getId())).thenReturn(Mono.just(true));
+
+            StepVerifier.create(service.reconcile()).expectNext(1).verifyComplete();
+
+            verify(runService).requestStop(run.getId());
+        }
+
+        @Test
+        @DisplayName("Сбой остановки одного запуска не мешает остальным")
+        void testFailureOfOneRunDoesNotStopOthers() {
+            TaskEntity done = task(TaskStatus.DONE, false);
+            AgentRunEntity bad = runOf(done);
+            AgentRunEntity good = runOf(done);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(done));
+            when(runService.findActive()).thenReturn(Flux.just(bad, good));
+            when(registry.find(any())).thenReturn(Optional.empty());
+            when(runService.requestStop(bad.getId())).thenReturn(Mono.error(new IllegalStateException("db")));
+            when(runService.requestStop(good.getId())).thenReturn(Mono.just(true));
+
+            StepVerifier.create(service.reconcile()).expectNext(1).verifyComplete();
+
+            verify(runService).requestStop(good.getId());
+        }
     }
 }

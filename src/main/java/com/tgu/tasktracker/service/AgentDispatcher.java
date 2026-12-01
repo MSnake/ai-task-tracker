@@ -46,6 +46,7 @@ public class AgentDispatcher {
     private final TaskBoardService boardService;
     private final AgentRunEntityService runService;
     private final AgentLaunchService launchService;
+    private final AgentRunService agentRunService;
 
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicReference<Instant> lastTickAt = new AtomicReference<>();
@@ -96,7 +97,12 @@ public class AgentDispatcher {
                 log.warn("Диспетчер: тик пропущен, WORKFLOW.md недоступен: {}", e.getMessage());
                 return Mono.just(0);
             }
-            return Mono.zip(runService.findActive().collectList(), runService.lastRunByTask())
+            return agentRunService.reconcile()
+                    .onErrorResume(e -> {
+                        log.warn("Диспетчер: reconcile запусков не выполнен: {}", e.getMessage());
+                        return Mono.just(0);
+                    })
+                    .then(Mono.defer(() -> Mono.zip(runService.findActive().collectList(), runService.lastRunByTask())))
                     .flatMap(tuple -> launch(workflow, tuple.getT1(), tuple.getT2()));
         });
     }
