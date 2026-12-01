@@ -15,9 +15,10 @@ import com.tgu.tasktracker.dao.model.type.TaskStatus;
  * @param hookTimeout    максимальное время выполнения одного хука
  * @param hooks          хуки жизненного цикла каталога задачи
  * @param activeStatuses статусы задач, которые диспетчер берёт в работу автоматически
+ * @param retry          политика повтора сбойных запусков
  * @param promptTemplate Mustache-шаблон задания агенту
  */
 public record WorkflowConfig(String defaultAgent, int maxConcurrent, Duration idleTimeout, Duration hookTimeout,
                              AppProperties.Hooks hooks, Set<TaskStatus> activeStatuses,
-                             String promptTemplate) {
+                             RetryPolicy retry, String promptTemplate) {
 }

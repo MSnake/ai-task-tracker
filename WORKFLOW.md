@@ -7,6 +7,12 @@ idle-timeout: PT30M
 hook-timeout: PT5M
 # Статусы задач, которые диспетчер (app.agent.dispatcher.enabled) берёт в работу автоматически.
 active-statuses: [BACKLOG, ANALYSE, IN_PROGRESS]
+# Повтор сбойных запусков (FAILED) диспетчером: всего попыток с первой (1 - выключен), пауза после первой и её потолок.
+# Пауза после попытки n = min(backoff * 2^(n-1), max-backoff). Пропущенные ключи - app.agent.retry из application.yml.
+retry:
+  max-attempts: 3
+  backoff: PT1M
+  max-backoff: PT10M
 hooks:
   # Команды без shell (список аргументов). Плейсхолдеры {taskKey}, {workspaceCode}, {directory}.
   # Пример: клонировать репозиторий проекта в каталог задачи

@@ -126,6 +126,26 @@ public class AppProperties {
         /** Диспетчер: автоматический опрос доски и запуск агентов. */
         private Dispatcher dispatcher = new Dispatcher();
 
+        /** Повтор сбойных запусков агента диспетчером; значения переопределяются ключом retry в WORKFLOW.md. */
+        private Retry retry = new Retry();
+
+    }
+
+    /**
+     * Повтор сбойных запусков: лимит попыток и экспоненциальная пауза.
+     */
+    @Getter
+    @Setter
+    public static class Retry {
+
+        /** Максимум попыток подряд, включая первую; 1 — повтор выключен. */
+        private int maxAttempts = 3;
+
+        /** Пауза после первой попытки; далее удваивается. */
+        private Duration backoff = Duration.ofMinutes(1);
+
+        /** Потолок паузы между попытками. */
+        private Duration maxBackoff = Duration.ofMinutes(10);
     }
 
     /**

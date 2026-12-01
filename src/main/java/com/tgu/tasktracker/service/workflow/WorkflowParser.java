@@ -32,7 +32,8 @@ public final class WorkflowParser {
 
     private static final String DELIMITER = "---";
     private static final Set<String> ROOT_KEYS = Set.of("default-agent", "max-concurrent", "idle-timeout",
-            "hook-timeout", "hooks", "active-statuses");
+            "hook-timeout", "hooks", "active-statuses", "retry");
+    private static final Set<String> RETRY_KEYS = Set.of("max-attempts", "backoff", "max-backoff");
     private static final Set<String> HOOK_KEYS = Set.of("after-create", "before-run", "after-run", "before-remove");
     private static final Mustache.Compiler COMPILER = Mustache.compiler().escapeHTML(false);
 
@@ -76,6 +77,7 @@ public final class WorkflowParser {
                 duration(map, "hook-timeout", defaults.hookTimeout()),
                 hooks(map.get("hooks"), defaults.hooks()),
                 activeStatuses(map, defaults.activeStatuses()),
+                retry(map.get("retry"), defaults.retry()),
                 template);
     }
 
@@ -169,6 +171,29 @@ public final class WorkflowParser {
             } catch (IllegalArgumentException e) {
                 throw new WorkflowException("unknown task status '" + item + "' in 'active-statuses'");
             }
+        }
+        return result;
+    }
+
+    private static RetryPolicy retry(Object raw, RetryPolicy defaults) {
+        if (Objects.isNull(raw)) {
+            return defaults;
+        }
+        if (!(raw instanceof Map<?, ?> source)) {
+            throw new WorkflowException("retry must be a mapping");
+        }
+        Map<String, Object> map = new java.util.HashMap<>();
+        for (Map.Entry<?, ?> entry : source.entrySet()) {
+            String key = String.valueOf(entry.getKey());
+            if (!RETRY_KEYS.contains(key)) {
+                throw new WorkflowException("unknown key  + key +  in retry");
+            }
+            map.put(key, entry.getValue());
+        }
+        RetryPolicy result = new RetryPolicy(positiveInt(map, "max-attempts", defaults.maxAttempts()),
+                duration(map, "backoff", defaults.backoff()), duration(map, "max-backoff", defaults.maxBackoff()));
+        if (result.maxBackoff().compareTo(result.backoff()) < 0) {
+            throw new WorkflowException("max-backoff must not be less than backoff");
         }
         return result;
     }

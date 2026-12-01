@@ -135,6 +135,8 @@ public class WorkflowService {
     private WorkflowConfig defaults() {
         AppProperties.Agent agent = properties.getAgent();
         return new WorkflowConfig(agent.getDefaultId(), agent.getMaxConcurrent(), agent.getIdleTimeout(),
-                agent.getTaskDir().getHookTimeout(), agent.getTaskDir().getHooks(), DEFAULT_ACTIVE_STATUSES, agent.getTaskPrompt());
+                agent.getTaskDir().getHookTimeout(), agent.getTaskDir().getHooks(), DEFAULT_ACTIVE_STATUSES,
+                new RetryPolicy(agent.getRetry().getMaxAttempts(), agent.getRetry().getBackoff(),
+                        agent.getRetry().getMaxBackoff()), agent.getTaskPrompt());
     }
 }

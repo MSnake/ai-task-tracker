@@ -24,7 +24,7 @@ class WorkflowParserTest {
 
     private static WorkflowConfig defaults() {
         return new WorkflowConfig("pi", 10, Duration.ofMinutes(30), Duration.ofMinutes(5), new AppProperties.Hooks(), java.util.EnumSet.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE, TaskStatus.IN_PROGRESS),
-                "default {{task.key}}");
+                new RetryPolicy(3, Duration.ofMinutes(1), Duration.ofMinutes(10)), "default {{task.key}}");
     }
 
     @Test
@@ -219,6 +219,53 @@ class WorkflowParserTest {
         void testActiveStatusesNotListFails() {
             assertThrows(WorkflowException.class,
                     () -> WorkflowParser.parse("---\nactive-statuses: BACKLOG\n---\n", defaults()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Политика повторов retry")
+    class Retry {
+
+        private String file(String retry) {
+            return "---\nretry:\n" + retry + "\n---\nЗадача {{task.key}}\n";
+        }
+
+        @Test
+        @DisplayName("Полная политика из файла")
+        void testOkFull() {
+            WorkflowConfig config = WorkflowParser.parse(
+                    file("  max-attempts: 5\n  backoff: PT30S\n  max-backoff: PT5M"), defaults());
+
+            assertEquals(new RetryPolicy(5, Duration.ofSeconds(30), Duration.ofMinutes(5)), config.retry());
+        }
+
+        @Test
+        @DisplayName("Без ключа retry — значения по умолчанию")
+        void testOkDefaults() {
+            WorkflowConfig config = WorkflowParser.parse("---\nmax-concurrent: 2\n---\nЗадача {{task.key}}", defaults());
+
+            assertEquals(defaults().retry(), config.retry());
+        }
+
+        @Test
+        @DisplayName("Частично заданный retry дополняется умолчаниями")
+        void testOkPartial() {
+            WorkflowConfig config = WorkflowParser.parse(file("  max-attempts: 1"), defaults());
+
+            assertEquals(new RetryPolicy(1, Duration.ofMinutes(1), Duration.ofMinutes(10)), config.retry());
+        }
+
+        @Test
+        @DisplayName("Ошибки: нулевой и нецелый max-attempts, отрицательная пауза, max-backoff меньше backoff, чужой ключ, не словарь")
+        void testErrors() {
+            assertThrows(WorkflowException.class, () -> WorkflowParser.parse(file("  max-attempts: 0"), defaults()));
+            assertThrows(WorkflowException.class, () -> WorkflowParser.parse(file("  max-attempts: x"), defaults()));
+            assertThrows(WorkflowException.class, () -> WorkflowParser.parse(file("  backoff: -1s"), defaults()));
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse(file("  backoff: PT1M\n  max-backoff: PT10S"), defaults()));
+            assertThrows(WorkflowException.class, () -> WorkflowParser.parse(file("  foo: 1"), defaults()));
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nretry: 5\n---\nЗадача {{task.key}}", defaults()));
         }
     }
 }
