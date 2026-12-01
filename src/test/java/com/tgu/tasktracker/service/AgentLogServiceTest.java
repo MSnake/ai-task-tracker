@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
@@ -32,6 +34,8 @@ class AgentLogServiceTest {
 
     private final AgentRunEntityService runService = mock(AgentRunEntityService.class);
     private final AppProperties properties = new AppProperties();
+    private final Clock clock = mock(Clock.class);
+    private AgentLogLineTimestamps timestamps;
     private AgentLogService service;
 
     @TempDir
@@ -39,7 +43,8 @@ class AgentLogServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AgentLogService(runService, properties);
+        timestamps = new AgentLogLineTimestamps(clock);
+        service = new AgentLogService(runService, properties, timestamps);
     }
 
     private Path logFor(String content) throws IOException {
@@ -100,5 +105,79 @@ class AgentLogServiceTest {
         StepVerifier.create(service.readTail(RUN_ID, 0)).expectError(ValidationException.class).verify();
         StepVerifier.create(service.readTail(RUN_ID, 2049)).expectError(ValidationException.class).verify();
         StepVerifier.create(service.readTail(RUN_ID, -5)).expectError(ValidationException.class).verify();
+    }
+
+    private void enablePiJsonFormat() {
+        properties.getAgent().getProfiles().stream().filter(p -> p.getId().equals("pi")).findFirst()
+                .orElseThrow().setLogFormat(AppProperties.LogFormat.PI_JSON);
+    }
+
+    private Path logForAgent(String content, String agentId, boolean active) throws IOException {
+        Path file = dir.resolve("agent.log");
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+        AgentRunEntity run = createTestRun(AgentRunStatus.RUNNING, active);
+        run.setAgentId(agentId);
+        run.setLogFile(file.toString());
+        when(runService.getById(RUN_ID)).thenReturn(Mono.just(run));
+        return file;
+    }
+
+    @Test
+    @DisplayName("Профиль PI_JSON: лог превращается в читаемые строки со временем первого наблюдения")
+    void testPiJsonFormatRendersReadableLines() throws IOException {
+        enablePiJsonFormat();
+        logForAgent("{\"type\":\"tool_execution_start\",\"toolName\":\"bash\",\"args\":{\"command\":\"ls\"}}",
+                "pi", true);
+        Instant now = Instant.parse("2026-12-01T10:00:00Z");
+        when(clock.instant()).thenReturn(now);
+        String expectedTime = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+                .withZone(java.time.ZoneId.systemDefault()).format(now);
+
+        StepVerifier.create(service.readTail(RUN_ID, 10))
+                .expectNext("[" + expectedTime + "] → bash: ls\n")
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Повторное чтение не меняет время уже показанной строки")
+    void testPiJsonTimeIsStableBetweenReads() throws IOException {
+        enablePiJsonFormat();
+        logForAgent("{\"type\":\"tool_execution_start\",\"toolName\":\"bash\",\"args\":{\"command\":\"ls\"}}",
+                "pi", true);
+        Instant t1 = Instant.parse("2026-12-01T10:00:00Z");
+        Instant t2 = Instant.parse("2026-12-01T10:00:05Z");
+        when(clock.instant()).thenReturn(t1);
+
+        String first = service.readTail(RUN_ID, 10).block();
+        when(clock.instant()).thenReturn(t2);
+        String second = service.readTail(RUN_ID, 10).block();
+
+        assertEquals(first, second);
+    }
+
+    @Test
+    @DisplayName("Профиль TEXT или отсутствующий агент — лог отдаётся как есть, без разбора")
+    void testUnknownOrTextProfileKeepsRawLog() throws IOException {
+        logForAgent("{\"type\":\"tool_execution_start\"}", "no-such-agent", true);
+
+        StepVerifier.create(service.readTail(RUN_ID, 10))
+                .expectNext("{\"type\":\"tool_execution_start\"}")
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Завершённый запуск PI_JSON: кэш времени для него освобождается")
+    void testPiJsonEvictsTimestampsWhenRunFinished() throws IOException {
+        enablePiJsonFormat();
+        logForAgent("{\"type\":\"tool_execution_start\",\"toolName\":\"bash\",\"args\":{\"command\":\"ls\"}}",
+                "pi", false);
+        Instant t1 = Instant.parse("2026-12-01T10:00:00Z");
+        Instant t2 = Instant.parse("2026-12-01T10:00:05Z");
+        when(clock.instant()).thenReturn(t1);
+
+        service.readTail(RUN_ID, 10).block();
+        when(clock.instant()).thenReturn(t2);
+
+        assertEquals(t2, timestamps.firstSeen(RUN_ID, 0));
     }
 }
