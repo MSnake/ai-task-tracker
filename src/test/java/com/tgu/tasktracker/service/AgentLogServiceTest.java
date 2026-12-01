@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
@@ -163,6 +164,27 @@ class AgentLogServiceTest {
         StepVerifier.create(service.readTail(RUN_ID, 10))
                 .expectNext("{\"type\":\"tool_execution_start\"}")
                 .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("PI_JSON: активный запуск с недописанным многобайтовым UTF-8 символом в конце файла не падает ошибкой")
+    void testPiJsonToleratesTruncatedMultibyteTail() throws IOException {
+        enablePiJsonFormat();
+        Path file = dir.resolve("agent.log");
+        byte[] line = ("{\"type\":\"tool_execution_start\",\"toolName\":\"bash\",\"args\":{\"command\":\"ls\"}}\n")
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] partialCyrillic = Arrays.copyOf("привет".getBytes(StandardCharsets.UTF_8), 1);
+        byte[] content = new byte[line.length + partialCyrillic.length];
+        System.arraycopy(line, 0, content, 0, line.length);
+        System.arraycopy(partialCyrillic, 0, content, line.length, partialCyrillic.length);
+        Files.write(file, content);
+        AgentRunEntity run = createTestRun(AgentRunStatus.RUNNING, true);
+        run.setAgentId("pi");
+        run.setLogFile(file.toString());
+        when(runService.getById(RUN_ID)).thenReturn(Mono.just(run));
+        when(clock.instant()).thenReturn(Instant.parse("2026-12-01T10:00:00Z"));
+
+        StepVerifier.create(service.readTail(RUN_ID, 10)).expectNextCount(1).verifyComplete();
     }
 
     @Test

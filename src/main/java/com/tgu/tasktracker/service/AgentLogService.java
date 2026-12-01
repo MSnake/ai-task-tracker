@@ -78,7 +78,9 @@ public class AgentLogService {
     }
 
     private String renderPiJson(AgentRunEntity run, Path file, int maxBytes) throws IOException {
-        String raw = Files.readString(file, StandardCharsets.UTF_8);
+        // файл активного запуска может заканчиваться недописанным многобайтовым символом (агент ещё пишет);
+        // Files.readString на таком бросит MalformedInputException, поэтому декодируем лениво (замена на U+FFFD)
+        String raw = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         List<AgentLogRenderer.RenderedEntry> entries = AgentLogRenderer.render(raw);
         StringBuilder rendered = new StringBuilder();
         for (AgentLogRenderer.RenderedEntry entry : entries) {
