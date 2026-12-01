@@ -77,4 +77,11 @@ public class AgentRunResponseDto implements ResponseEntity {
 
     @Schema(description = "Экземпляр backend, запустивший агента", example = "host-a:8080")
     private String instanceId;
+
+    @Schema(description = "Номер попытки подряд для задачи: 1 — первая, больше 1 — автоматический повтор после сбоя", example = "2")
+    private Integer attempt;
+
+    @Schema(description = "Лимит попыток из политики WORKFLOW.md; заполняется в списке запусков", example = "3",
+            accessMode = Schema.AccessMode.READ_ONLY)
+    private Integer maxAttempts;
 }

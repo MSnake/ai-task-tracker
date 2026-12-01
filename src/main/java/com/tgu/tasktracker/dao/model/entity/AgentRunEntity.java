@@ -9,6 +9,7 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -76,6 +77,11 @@ public class AgentRunEntity extends BaseEntity {
     /** Поле БД - error. */
     @Column("error")
     private String error;
+
+    /** Поле БД - attempt. Номер попытки подряд для задачи: 1 — первая, больше 1 — автоматический повтор после сбоя. */
+    @Builder.Default
+    @Column("attempt")
+    private Integer attempt = 1;
 
     /** Поле БД - directory_path. Каталог задачи, в котором запущен агент; пусто у запусков без задачи. */
     @Column("directory_path")

@@ -43,6 +43,10 @@
             </column>
             <column name="finished_at" type="bigint" remarks="Время завершения (epoch ms), может быть пустым"/>
             <column name="error" type="text" remarks="Причина неуспеха или остановки, может быть пустой"/>
+            <column name="attempt" type="integer" defaultValueNumeric="1"
+                    remarks="Номер попытки подряд для задачи (1 - первая, больше 1 - автоматический повтор после сбоя)">
+                <constraints nullable="false"/>
+            </column>
             <column name="create_time" type="bigint" defaultValueComputed="${now}" remarks="Время создания (epoch ms)">
                 <constraints nullable="false"/>
             </column>

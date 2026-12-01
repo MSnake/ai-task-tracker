@@ -81,6 +81,7 @@ public final class TestHelper {
                 .status(status)
                 .active(active)
                 .stopRequested(false)
+                .attempt(1)
                 .startedAt(NOW)
                 .build();
         run.setId(RUN_ID);

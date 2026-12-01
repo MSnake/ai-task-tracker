@@ -166,7 +166,8 @@ class AgentRunEntityServiceTest {
         void testLastFinishedByTaskOk() {
             UUID otherTask = UUID.randomUUID();
             when(repository.findLastFinishedByTask()).thenReturn(Flux.just(
-                    new TaskLastRun(TASK_ID, 1_700_000_000_000L), new TaskLastRun(otherTask, 1_700_000_005_000L)));
+                    new TaskLastRun(TASK_ID, 1_700_000_000_000L, "FAILED", 1),
+                    new TaskLastRun(otherTask, 1_700_000_005_000L, "SUCCESS", 1)));
 
             StepVerifier.create(service.lastFinishedByTask())
                     .expectNext(Map.of(TASK_ID, Instant.ofEpochMilli(1_700_000_000_000L),
@@ -180,6 +181,31 @@ class AgentRunEntityServiceTest {
             when(repository.findLastFinishedByTask()).thenReturn(Flux.empty());
 
             StepVerifier.create(service.lastFinishedByTask()).expectNext(Map.of()).verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Последний запуск по задачам")
+    class LastRunByTask {
+
+        @Test
+        @DisplayName("Проекции превращаются в карту «задача → последний запуск»")
+        void testLastRunByTaskOk() {
+            when(repository.findLastRunByTask()).thenReturn(Flux.just(
+                    new TaskLastRun(TASK_ID, 1_700_000_000_000L, "FAILED", 2)));
+
+            StepVerifier.create(service.lastRunByTask())
+                    .expectNext(Map.of(TASK_ID, new AgentRunEntityService.LastRun(
+                            Instant.ofEpochMilli(1_700_000_000_000L), AgentRunStatus.FAILED, 2)))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Нет завершённых запусков — пустая карта")
+        void testLastRunByTaskEmpty() {
+            when(repository.findLastRunByTask()).thenReturn(Flux.empty());
+
+            StepVerifier.create(service.lastRunByTask()).expectNext(Map.of()).verifyComplete();
         }
     }
 }

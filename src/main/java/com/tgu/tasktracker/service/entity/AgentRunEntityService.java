@@ -3,6 +3,7 @@ package com.tgu.tasktracker.service.entity;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
@@ -71,6 +72,25 @@ public class AgentRunEntityService extends BaseEntityService<AgentRunEntity, UUI
     public Mono<Map<UUID, Instant>> lastFinishedByTask() {
         return repository.findLastFinishedByTask()
                 .collectMap(TaskLastRun::taskId, run -> Instant.ofEpochMilli(run.finishedAt()));
+    }
+
+    /**
+     * Последний завершённый запуск задачи: момент завершения, статус и номер попытки.
+     *
+     * @param finishedAt момент завершения
+     * @param status     статус запуска
+     * @param attempt    номер попытки подряд
+     */
+    public record LastRun(Instant finishedAt, AgentRunStatus status, int attempt) {
+    }
+
+    /**
+     * Последний завершённый запуск по каждой задаче; у задач без завершённых запусков записи нет.
+     */
+    public Mono<Map<UUID, LastRun>> lastRunByTask() {
+        return repository.findLastRunByTask()
+                .collectMap(TaskLastRun::taskId, run -> new LastRun(Instant.ofEpochMilli(run.finishedAt()),
+                        AgentRunStatus.valueOf(run.status()), Objects.isNull(run.attempt()) ? 1 : run.attempt()));
     }
 
     public Flux<AgentRunEntity> findAllByIds(Collection<UUID> ids) {
