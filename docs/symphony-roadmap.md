@@ -75,7 +75,7 @@
 > Заменяет прежний «Proof of work» (ссылки на PR, CI, diff-статистика). Проект: `docs/superpowers/specs/2026-12-02-ai-check-design.md`, требования — п. 45–47 спецификации, макет — `docs/specification/uix/ai-check.html`.
 
 **Зачем:** результат исполнителя проверяет не только человек, но и независимый агент.
-- Метка задачи `ai_check` («AI-Review» / «Manual Check»); метка `ai_execution` («Ручное исполнение») вместо прежней Manual.
+- Метка задачи `ai_check` («AI-Review» / «Manual Check»); метка `ai_execution` («AI исполнение») вместо прежней Manual.
 - Задача в `CHECKING` с `ai_check = true` → диспетчер запускает AI-Reviewer (запуск типа `REVIEW`); вердикт — инструмент MCP `submit_review`: `DONE` либо `ANALYSE` с комментарием замечаний.
 - Комментарии к задаче: человек и AI-Reviewer; исполнитель читает замечания и исправляет их. Лимит — 10 кругов подряд.
 - Размер: M. Зависимости: этапы 3–4.

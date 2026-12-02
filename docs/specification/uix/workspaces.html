@@ -50,9 +50,10 @@ td{padding:10px 8px;border-bottom:1px solid var(--gray);vertical-align:middle}
 .runs{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--gray-line);background:var(--white);border-radius:var(--radius);padding:7px 16px}
 .runs svg{width:22px;height:22px}.runs .dot{background:var(--blue);border-radius:999px;font-size:12px;font-weight:700;padding:0 7px}
 .card .body{font-weight:700}.card .d{font-weight:400}
-.rv{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;vertical-align:middle;background:var(--blue-soft);border:1px solid var(--black)}
+.card .body>div:has(>.mb){display:flex;align-items:center;white-space:nowrap}
+.rv{white-space:nowrap;display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;vertical-align:middle;background:var(--blue-soft);border:1px solid var(--black)}
 .rv--man{background:var(--white);border-color:var(--gray-line);color:var(--gray-text)}
-.mb{display:inline-block;width:24px;height:24px;margin:4px 0;border-radius:50%;box-shadow:var(--shadow)}.mb svg{width:24px;height:24px;display:block}
+.mb{vertical-align:middle;margin-right:6px!important;display:inline-block;width:24px;height:24px;margin:4px 0;border-radius:50%;box-shadow:var(--shadow)}.mb svg{width:24px;height:24px;display:block}
 </style>
 </head>
 <body>
@@ -69,10 +70,10 @@ td{padding:10px 8px;border-bottom:1px solid var(--gray);vertical-align:middle}
   </div>
   <div class="panel">
     <table>
-      <tr><th>По умолч.</th><th>Код</th><th>Название</th><th>Описание</th><th>Ручное исполнение</th><th>AI-Review</th><th>Задач</th><th></th></tr>
-      <tr><td class="star">★</td><td><b>TEAM</b></td><td>Команда разработки</td><td class="dim">Основной продукт</td><td>нет</td><td>да</td><td>8</td><td><span class="icon">✎</span><span class="icon">🗑</span></td></tr>
-      <tr><td class="dim">☆</td><td><b>TEAMCVSI</b></td><td>Команда CVSI</td><td class="dim">Интеграции</td><td><span class="chip">да</span></td><td>нет</td><td>4</td><td><span class="icon">✎</span><span class="icon">🗑</span></td></tr>
-      <tr><td class="dim">☆</td><td><b>TASK</b></td><td>Задачи по умолчанию</td><td class="dim">—</td><td>нет</td><td>нет</td><td>2</td><td><span class="icon">✎</span><span class="icon">🗑</span></td></tr>
+      <tr><th>По умолч.</th><th>Код</th><th>Название</th><th>Описание</th><th>AI исполнение</th><th>AI-Review</th><th>Задач</th><th></th></tr>
+      <tr><td class="star">★</td><td><b>TEAM</b></td><td>Команда разработки</td><td class="dim">Основной продукт</td><td>да</td><td>да</td><td>8</td><td><span class="icon">✎</span><span class="icon">🗑</span></td></tr>
+      <tr><td class="dim">☆</td><td><b>TEAMCVSI</b></td><td>Команда CVSI</td><td class="dim">Интеграции</td><td>нет</td><td>нет</td><td>4</td><td><span class="icon">✎</span><span class="icon">🗑</span></td></tr>
+      <tr><td class="dim">☆</td><td><b>TASK</b></td><td>Задачи по умолчанию</td><td class="dim">—</td><td>да</td><td>нет</td><td>2</td><td><span class="icon">✎</span><span class="icon">🗑</span></td></tr>
     </table>
   </div>
 </div>
@@ -84,7 +85,7 @@ td{padding:10px 8px;border-bottom:1px solid var(--gray);vertical-align:middle}
     <div class="field"><label>Название</label><div class="inp">Команда разработки</div></div>
     <div class="field"><label>Описание</label><div class="inp" style="height:60px">Основной продукт</div></div>
     <div class="field"><label>Владелец (пока недоступно)</label><div class="inp dis">—</div></div>
-    <div class="field"><label>☐ Новые задачи по-умолчанию для ручного исполнения</label></div>
+    <div class="field"><label>☐ Новые задачи по-умолчанию для AI исполнения</label></div>
     <div class="field"><label>☑ Новые задачи по-умолчанию с AI-Review</label></div>
     <div class="field"><label>☑ Область по умолчанию (открывается первой; на сервере, одна для всех)</label></div>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn ghost">Отмена</button><button class="btn primary">Сохранить</button></div>
@@ -98,7 +99,7 @@ td{padding:10px 8px;border-bottom:1px solid var(--gray);vertical-align:middle}
       <h3 style="margin:0 0 12px">Новая задача в TEAM</h3>
       <div class="field"><label>Название</label><div class="inp">Вынести настройки</div></div>
       <div class="field"><label>Описание</label><div class="inp" style="height:50px"></div></div>
-      <div class="field"><label>☐ Ручное исполнение</label></div>
+      <div class="field"><label>☑ AI исполнение</label></div>
       <div class="field"><label>☑ AI-Review</label></div>
       <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn ghost">Отмена</button><button class="btn primary">Сохранить</button></div>
     </div>
@@ -109,7 +110,7 @@ td{padding:10px 8px;border-bottom:1px solid var(--gray);vertical-align:middle}
       <div class="field"><label>Рабочая область *</label><div class="inp">★ TEAM — Команда разработки ▾</div></div>
       <div class="field"><label>Название</label><div class="inp">Вынести настройки</div></div>
       <div class="field"><label>Описание</label><div class="inp" style="height:50px"></div></div>
-      <div class="field"><label>☐ Ручное исполнение</label></div>
+      <div class="field"><label>☑ AI исполнение</label></div>
       <div class="field"><label>☑ AI-Review</label></div>
       <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn ghost">Отмена</button><button class="btn primary">Сохранить</button></div>
     </div>

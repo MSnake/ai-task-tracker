@@ -143,7 +143,7 @@ td .ttl { font-weight: 700; }
         <button class="run" title="Запустить агента для задачи"><svg><use href="#robot"/></svg></button></div>
       <div class="card"><span class="ticon">AI</span><div class="body"><div class="k">TEAM-1</div><div class="t">Лог запусков</div>
         <div><span class="mb"><svg><use href="#ai"/></svg></span><span class="rv rv--man">Manual Check</span></div>
-        <span class="state state--wait">ждёт человека</span><div class="d">Создана: 18.10.2026</div></div>
+        <span class="state state--wait">ждёт проверки</span><div class="d">Создана: 18.10.2026</div></div>
         <button class="run" title="Запустить агента для задачи"><svg><use href="#robot"/></svg></button></div>
     </div>
     <div class="col"><div class="ch"><b>Done</b><span class="cnt">1</span></div>
@@ -184,23 +184,31 @@ td .ttl { font-weight: 700; }
 </div>
 
 <!-- ============ 3. Ручное закрытие ============ -->
-<h2 class="cap">3. Человек тянет задачу с AI-Review в Done: откат и сообщение</h2>
-<div class="screen" style="height:230px">
-  <div class="board" style="opacity:.55;min-height:150px"><div class="col"></div><div class="col"></div><div class="col"></div>
-    <div class="col"><div class="ch"><b>Checking</b></div><div class="card"><span class="ticon">AI</span><div class="body"><div class="k">TEAM-4</div><div class="t">Обновить README</div></div></div></div>
-    <div class="col" style="background:var(--blue-soft)"><div class="ch"><b>Done</b></div></div></div>
+<h2 class="cap">3. Человек тянет задачу с AI-Review в Done: у перетаскиваемой карточки все элементы (иконка, ключ, название, исполнитель, метка, состояние, дата, запуск агента), затем откат и сообщение</h2>
+<div class="screen" style="height:330px">
+  <div class="board" style="min-height:240px"><div class="col" style="opacity:.55"></div><div class="col" style="opacity:.55"></div><div class="col" style="opacity:.55"></div>
+    <div class="col"><div class="ch"><b>Checking</b><span class="cnt">1</span></div>
+      <div class="card" style="opacity:.45;border-style:dashed"><span class="ticon">AI</span><div class="body"><div class="k">TEAM-4</div><div class="t">Обновить README</div>
+        <div><span class="mb"><svg><use href="#ai"/></svg></span><span class="rv">AI-Review</span></div>
+        <span class="state state--wait">ждёт проверки</span><div class="d">Создана: 19.10.2026</div></div>
+        <button class="run" title="Запустить агента для задачи"><svg><use href="#robot"/></svg></button></div></div>
+    <div class="col" style="background:var(--blue-soft);position:relative"><div class="ch"><b>Done</b><span class="cnt">0</span></div>
+      <div class="card" style="position:absolute;left:-26px;top:54px;width:calc(100% + 4px);transform:rotate(2deg);box-shadow:var(--shadow-lg);cursor:grabbing"><span class="ticon">AI</span><div class="body"><div class="k">TEAM-4</div><div class="t">Обновить README</div>
+        <div><span class="mb"><svg><use href="#ai"/></svg></span><span class="rv">AI-Review</span></div>
+        <span class="state state--wait">ждёт проверки</span><div class="d">Создана: 19.10.2026</div></div>
+        <button class="run" title="Запустить агента для задачи"><svg><use href="#robot"/></svg></button></div></div></div>
   <div class="toast">У задачи включён AI-Review: в Done её переводит только AI-Reviewer. Чтобы закрыть вручную, снимите галочку AI-Review в карточке задачи.</div>
 </div>
 
 <!-- ============ 4. Формы ============ -->
-<h2 class="cap">4. «Новая задача» и «Изменить область»: чекбоксы «Ручное исполнение» и «AI-Review» (в области — значения по умолчанию для новых задач)</h2>
+<h2 class="cap">4. «Новая задача» и «Изменить область»: чекбоксы «AI исполнение» и «AI-Review» (в области — значения по умолчанию для новых задач)</h2>
 <div style="display:flex;gap:16px;flex-wrap:wrap;margin:0 20px">
   <div class="screen" style="width:470px;margin:0">
     <div class="modal" style="padding:18px 20px">
       <h3 style="font-size:18px">Новая задача в TEAM</h3>
       <div class="field"><label>Название</label><div class="inp">Экспорт отчёта в CSV</div></div>
       <div class="field"><label>Описание</label><div class="inp" style="height:46px"></div></div>
-      <div class="field"><label>☐ Ручное исполнение</label></div>
+      <div class="field"><label>☑ AI исполнение</label></div>
       <div class="field"><label>☑ AI-Review</label></div>
       <div class="row"><button class="btn btn--ghost">Отмена</button><button class="btn btn--primary">Сохранить</button></div>
     </div>
@@ -209,7 +217,7 @@ td .ttl { font-weight: 700; }
     <div class="modal" style="padding:18px 20px">
       <h3 style="font-size:18px">Изменить область TEAM</h3>
       <div class="field"><label>Название</label><div class="inp">Команда разработки</div></div>
-      <div class="field"><label>☐ Новые задачи по-умолчанию для ручного исполнения</label></div>
+      <div class="field"><label>☑ Новые задачи по-умолчанию для AI исполнения</label></div>
       <div class="field"><label>☑ Новые задачи по-умолчанию с AI-Review</label></div>
       <div class="field"><label>☑ Область по умолчанию</label></div>
       <div class="row"><button class="btn btn--ghost">Отмена</button><button class="btn btn--primary">Сохранить</button></div>
