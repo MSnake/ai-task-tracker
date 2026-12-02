@@ -52,8 +52,8 @@
 
 ### Метка и права
 - `ai_check` меняет человек (карточка/REST); агент через MCP — нет (в отличие от `manual` у созданных агентом задач).
-- `changeStatus(..., DONE, actor)`: у задачи с `ai_check` актор `AGENT` не может поставить `DONE` (`ImpossibleOperationException`);
-  актор «ревьювер» — только внутри `submit_review`. Человек (`ActorType.HUMAN`) может всё, как сейчас; снять метку → закрыть.
+- `changeStatus(..., DONE, actor)`: у задачи с `ai_check` `DONE` может поставить агент-ревьювер (новый `ActorType.REVIEWER`) и только
+  при успешной проверке, то есть внутри `submit_review(approved = true)`; прочие агенты (исполнители) получают `ImpossibleOperationException`. Человек (`ActorType.HUMAN`) может всё, как сейчас; снять метку → закрыть.
 - Для задач без `ai_check` поведение прежнее: `DONE` только человек.
 
 ### Инструменты MCP
