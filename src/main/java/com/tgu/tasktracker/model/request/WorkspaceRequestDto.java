@@ -35,6 +35,11 @@ public class WorkspaceRequestDto implements RequestEntity {
             example = "true", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Boolean aiExecution;
 
+    @Schema(description = "Значение «AI-Review» по умолчанию для новых задач области; при создании false, "
+            + "при изменении не меняется, если не указано",
+            example = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private Boolean aiCheck;
+
     @Schema(description = "Сделать область областью по умолчанию (снимается с прежней); снять флаг у текущей нельзя",
             example = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Boolean isDefault;

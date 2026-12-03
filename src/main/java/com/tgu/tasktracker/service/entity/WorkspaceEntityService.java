@@ -70,6 +70,7 @@ public class WorkspaceEntityService extends BaseEntityService<WorkspaceEntity, U
             workspace.setNextNumber(1L);
             workspace.setIsDefault(false);
             workspace.setAiExecution(!Boolean.FALSE.equals(workspace.getAiExecution()));
+            workspace.setAiCheck(Boolean.TRUE.equals(workspace.getAiCheck()));
             return repository.existsByCode(workspace.getCode());
         }).flatMap(exists -> exists
                 ? Mono.<WorkspaceEntity>error(duplicate(workspace.getCode()))
@@ -97,6 +98,9 @@ public class WorkspaceEntityService extends BaseEntityService<WorkspaceEntity, U
             }
             if (Objects.nonNull(source.getAiExecution())) {
                 target.setAiExecution(source.getAiExecution());
+            }
+            if (Objects.nonNull(source.getAiCheck())) {
+                target.setAiCheck(source.getAiCheck());
             }
             validator.validate(target);
             boolean wasDefault = Boolean.TRUE.equals(target.getIsDefault());

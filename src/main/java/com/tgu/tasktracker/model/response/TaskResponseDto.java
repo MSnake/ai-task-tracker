@@ -71,6 +71,9 @@ public class TaskResponseDto implements ResponseEntity {
     @Schema(description = "AI исполнение: задачу выполняет AI-агент; false - ручное исполнение, агентам запрещено брать задачу в работу", example = "true")
     private Boolean aiExecution;
 
+    @Schema(description = "AI-Review: результат проверяет AI-Reviewer; false - проверяет человек (Manual Check)", example = "false")
+    private Boolean aiCheck;
+
     @Schema(description = "Выбранный для задачи агент исполнения; пусто - используется агент по умолчанию", example = "pi")
     private String agent;
 

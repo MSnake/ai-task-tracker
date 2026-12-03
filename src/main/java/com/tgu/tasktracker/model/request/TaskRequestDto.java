@@ -39,6 +39,10 @@ public class TaskRequestDto implements RequestEntity {
             example = "true", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Boolean aiExecution;
 
+    @Schema(description = "AI-Review: результат проверяет AI-Reviewer (false - проверяет человек); при создании, если не указано, берётся значение рабочей области, при редактировании не меняется, если не указано; при ручном исполнении всегда false",
+            example = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private Boolean aiCheck;
+
     @Schema(description = "Идентификатор агента исполнения; при редактировании не меняется, если не указан",
             example = "pi", requiredMode = Schema.RequiredMode.NOT_REQUIRED, maxLength = 32)
     private String agent;

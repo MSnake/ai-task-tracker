@@ -814,6 +814,69 @@ class TaskBoardServiceTest {
     }
 
     @Nested
+    @DisplayName("Метка AI-Review (aiCheck)")
+    class AiCheck {
+
+        @Test
+        @DisplayName("aiCheck не указан — берётся значение области; явное значение приоритетнее")
+        void testCreateInheritsAiCheckFromWorkspace() {
+            when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(true, true)));
+
+            StepVerifier.create(create(TaskEntity.builder().title("Н").build()))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getAiCheck()))
+                    .verifyComplete();
+            StepVerifier.create(create(TaskEntity.builder().title("Н").aiCheck(false).build()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getAiCheck()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Ручное исполнение в запросе обнуляет aiCheck, даже если он задан")
+        void testManualExecutionForcesAiCheckFalse() {
+            StepVerifier.create(create(TaskEntity.builder().title("Н").aiExecution(false).aiCheck(true).build()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getAiCheck()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Область с ручным исполнением и aiCheck=true не даёт задаче aiCheck")
+        void testWorkspaceManualExecutionNeverGivesAiCheck() {
+            when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(false, true)));
+
+            StepVerifier.create(create(TaskEntity.builder().title("Н").build()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getAiExecution()) && Boolean.FALSE.equals(t.getAiCheck()))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Перевод на ручное исполнение сбрасывает aiCheck, агента и модель")
+        void testUpdateToManualExecutionResetsAiCheckAndAgent() {
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
+            existing.setAiCheck(true);
+            existing.setAgent("pi");
+            existing.setAgentModel("anthropic/claude");
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").aiExecution(false).build()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getAiCheck()) && t.getAgent() == null
+                            && t.getAgentModel() == null)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Редактирование без поля aiCheck не меняет его")
+        void testUpdateKeepsAiCheckWhenFieldAbsent() {
+            TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
+            existing.setAiCheck(true);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
+
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").build()))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getAiCheck()))
+                    .verifyComplete();
+        }
+    }
+
+    @Nested
     @DisplayName("Исполнение задачи и ожидание ответа")
     class ExecutionAndAwait {
 

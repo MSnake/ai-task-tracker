@@ -63,6 +63,10 @@ public class TaskEntity extends BaseEntity {
     @Column("ai_execution")
     private Boolean aiExecution;
 
+    /** Поле БД - ai_check. AI-Review: результат проверяет AI-Reviewer; false - проверяет человек (Manual Check). */
+    @Column("ai_check")
+    private Boolean aiCheck;
+
     /** Поле БД - agent. Идентификатор агента исполнения; пусто - агент по умолчанию. */
     @Column("agent")
     private String agent;

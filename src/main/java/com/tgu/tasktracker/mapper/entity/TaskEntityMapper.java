@@ -46,6 +46,7 @@ public interface TaskEntityMapper extends BaseEntityMapper<TaskEntity> {
     @Mapping(target = "createdByAgent", ignore = true)
     @Mapping(target = "status", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "aiExecution", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+    @Mapping(target = "aiCheck", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "agent", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "agentModel", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "solution", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)

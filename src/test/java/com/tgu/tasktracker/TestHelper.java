@@ -45,10 +45,15 @@ public final class TestHelper {
     }
 
     public static WorkspaceEntity createTestWorkspace(boolean aiExecution) {
+        return createTestWorkspace(aiExecution, false);
+    }
+
+    public static WorkspaceEntity createTestWorkspace(boolean aiExecution, boolean aiCheck) {
         WorkspaceEntity workspace = WorkspaceEntity.builder()
                 .code("TEAM")
                 .name("Команда разработки")
                 .aiExecution(aiExecution)
+                .aiCheck(aiCheck)
                 .isDefault(false)
                 .nextNumber(2L)
                 .build();

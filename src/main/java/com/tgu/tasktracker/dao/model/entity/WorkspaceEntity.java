@@ -41,6 +41,10 @@ public class WorkspaceEntity extends BaseEntity {
     @Column("ai_execution")
     private Boolean aiExecution;
 
+    /** Поле БД - ai_check. Значение «AI-Review» по умолчанию для новых задач области. */
+    @Column("ai_check")
+    private Boolean aiCheck;
+
     /** Поле БД - is_default. Область по умолчанию (ровно одна). */
     @Column("is_default")
     private Boolean isDefault;

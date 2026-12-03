@@ -29,6 +29,10 @@
                     remarks="AI исполнение: задачу выполняет AI-агент; false - ручное исполнение, агентам запрещено брать задачу в работу">
                 <constraints nullable="false"/>
             </column>
+            <column name="ai_check" type="boolean" defaultValueBoolean="false"
+                    remarks="AI-Review: результат проверяет AI-Reviewer; false - проверяет человек (Manual Check)">
+                <constraints nullable="false"/>
+            </column>
             <column name="agent" type="varchar(32)"
                     remarks="Идентификатор агента исполнения (pi, opencode, claude, codex); пусто - агент по умолчанию"/>
             <column name="solution" type="text" remarks="Решение задачи (Markdown), может быть пустым"/>

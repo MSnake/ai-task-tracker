@@ -19,6 +19,10 @@
             </column>
             <column name="description" type="text" remarks="Описание рабочей области, может быть пустым"/>
             <column name="owner" type="varchar(128)" remarks="Владелец области; пока всегда пусто"/>
+            <column name="ai_check" type="boolean" defaultValueBoolean="false"
+                    remarks="Значение «AI-Review» по умолчанию для новых задач области: результат проверяет AI-Reviewer">
+                <constraints nullable="false"/>
+            </column>
             <column name="ai_execution" type="boolean" defaultValueBoolean="true"
                     remarks="Значение «AI исполнение» по умолчанию для новых задач области: задачу выполняет AI-агент">
                 <constraints nullable="false"/>

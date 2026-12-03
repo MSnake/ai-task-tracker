@@ -23,12 +23,14 @@ class WorkspaceEntityMapperTest {
         dto.setCode("TEAM");
         dto.setName("Команда");
         dto.setAiExecution(true);
+        dto.setAiCheck(true);
         dto.setIsDefault(true);
 
         WorkspaceEntity entity = mapper.requestDtoToEntity(dto);
 
         assertEquals("TEAM", entity.getCode());
         assertEquals(Boolean.TRUE, entity.getAiExecution());
+        assertEquals(Boolean.TRUE, entity.getAiCheck());
         assertEquals(Boolean.TRUE, entity.getIsDefault());
     }
 
@@ -47,7 +49,7 @@ class WorkspaceEntityMapperTest {
     @DisplayName("Патч не меняет код, счётчик и флаг по умолчанию и игнорирует пустые значения")
     void testPatch() {
         WorkspaceEntity target = WorkspaceEntity.builder().code("TEAM").name("Старое").description("Описание")
-                .nextNumber(5L).isDefault(true).aiExecution(false).build();
+                .nextNumber(5L).isDefault(true).aiExecution(false).aiCheck(true).build();
         WorkspaceEntity source = WorkspaceEntity.builder().code("OTHER").name("Новое").nextNumber(1L).isDefault(false)
                 .aiExecution(true).build();
 
@@ -58,6 +60,7 @@ class WorkspaceEntityMapperTest {
         assertEquals("Новое", target.getName());
         assertEquals("Описание", target.getDescription());
         assertEquals(Boolean.TRUE, target.getAiExecution());
+        assertEquals(Boolean.TRUE, target.getAiCheck());
         assertEquals(Boolean.TRUE, target.getIsDefault());
         assertFalse(target.getCode().isEmpty());
         assertNull(target.getOwner());

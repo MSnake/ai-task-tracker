@@ -54,6 +54,25 @@ class TaskEntityMapperTest {
     }
 
     @Test
+    @DisplayName("aiExecution и aiCheck переходят из запроса в сущность и из сущности в ответ; патч не затирает их пустым значением")
+    void testAiFlagsMapping() {
+        TaskRequestDto dto = new TaskRequestDto();
+        dto.setTitle("Задача");
+        dto.setAiExecution(true);
+        dto.setAiCheck(true);
+
+        TaskEntity entity = mapper.requestDtoToEntity(dto);
+        assertEquals(Boolean.TRUE, entity.getAiExecution());
+        assertEquals(Boolean.TRUE, entity.getAiCheck());
+        assertEquals(Boolean.TRUE, mapper.entityToResponseDto(entity).getAiCheck());
+
+        TaskEntity target = TaskEntity.builder().title("Старое").aiExecution(true).aiCheck(true).build();
+        mapper.patchEntityFromEntity(TaskEntity.builder().title("Новое").build(), target);
+        assertEquals(Boolean.TRUE, target.getAiExecution());
+        assertEquals(Boolean.TRUE, target.getAiCheck());
+    }
+
+    @Test
     @DisplayName("Патч не меняет область, номер, признак создания агентом и код области")
     void testPatchKeepsKey() {
         TaskEntity target = TaskEntity.builder().title("Старое").workspaceId(WORKSPACE_ID).workspaceCode("TEAM").number(3L)

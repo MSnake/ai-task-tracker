@@ -97,6 +97,7 @@ public class TaskBoardService {
             task.setId(null);
             task.setStatus(Objects.isNull(task.getStatus()) ? TaskStatus.BACKLOG : task.getStatus());
             task.setAiExecution(Objects.isNull(task.getAiExecution()) ? !Boolean.FALSE.equals(workspace.getAiExecution()) : task.getAiExecution());
+            task.setAiCheck(Objects.isNull(task.getAiCheck()) ? Boolean.TRUE.equals(workspace.getAiCheck()) : task.getAiCheck());
             task.setNumber(number);
             task.setWorkspaceCode(workspace.getCode());
             task.setCreatedByAgent(actor == ActorType.AGENT);
@@ -270,6 +271,7 @@ public class TaskBoardService {
         if (Boolean.FALSE.equals(task.getAiExecution())) {
             task.setAgent(null);
             task.setAgentModel(null);
+            task.setAiCheck(false);
         }
     }
 
