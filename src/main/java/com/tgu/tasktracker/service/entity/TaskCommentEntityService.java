@@ -1,8 +1,10 @@
 package com.tgu.tasktracker.service.entity;
 
+import java.util.Map;
 import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.entity.TaskCommentEntity;
+import com.tgu.tasktracker.dao.model.projection.TaskRejectedCount;
 import com.tgu.tasktracker.dao.repository.TaskCommentR2dbcRepository;
 import com.tgu.tasktracker.exception.NotFoundException;
 
@@ -32,6 +34,13 @@ public class TaskCommentEntityService extends BaseEntityService<TaskCommentEntit
      */
     public Flux<TaskCommentEntity> findByTaskId(UUID taskId) {
         return repository.findByTaskIdOrderByCreateTimeAscIdAsc(taskId);
+    }
+
+    /**
+     * Число отказов AI-Reviewer подряд по задачам: комментарии «замечания» после последнего комментария человека.
+     */
+    public Mono<Map<UUID, Long>> countRejectedSinceHuman() {
+        return repository.countRejectedSinceHuman().collectMap(TaskRejectedCount::taskId, TaskRejectedCount::rounds);
     }
 
     /**

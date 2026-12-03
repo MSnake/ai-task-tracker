@@ -16,6 +16,7 @@ import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService.LastRun;
+import com.tgu.tasktracker.service.entity.TaskCommentEntityService;
 import com.tgu.tasktracker.service.workflow.WorkflowConfig;
 import com.tgu.tasktracker.service.workflow.WorkflowService;
 
@@ -47,6 +48,7 @@ public class AgentDispatcher {
     private final AgentRunEntityService runService;
     private final AgentLaunchService launchService;
     private final AgentRunService agentRunService;
+    private final TaskCommentEntityService commentService;
 
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicReference<Instant> lastTickAt = new AtomicReference<>();
@@ -102,8 +104,9 @@ public class AgentDispatcher {
                         log.warn("Диспетчер: reconcile запусков не выполнен: {}", e.getMessage());
                         return Mono.just(0);
                     })
-                    .then(Mono.defer(() -> Mono.zip(runService.findActive().collectList(), runService.lastRunByTask())))
-                    .flatMap(tuple -> launch(workflow, tuple.getT1(), tuple.getT2()));
+                    .then(Mono.defer(() -> Mono.zip(runService.findActive().collectList(),
+                            runService.lastRunByTask(), commentService.countRejectedSinceHuman())))
+                    .flatMap(tuple -> launch(workflow, tuple.getT1(), tuple.getT2(), tuple.getT3()));
         });
     }
 
@@ -116,7 +119,7 @@ public class AgentDispatcher {
     }
 
     private Mono<Integer> launch(WorkflowConfig workflow, List<AgentRunEntity> active,
-                                 Map<UUID, LastRun> lastRuns) {
+                                 Map<UUID, LastRun> lastRuns, Map<UUID, Long> rejectedRounds) {
         int free = Math.max(0, workflow.maxConcurrent() - active.size());
         if (free == 0) {
             log.debug("Диспетчер: свободных слотов нет (активных запусков {})", active.size());
@@ -124,7 +127,8 @@ public class AgentDispatcher {
         }
         Set<UUID> busy = active.stream().map(AgentRunEntity::getTaskId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return boardService.listDispatchCandidates(workflow.activeStatuses(), lastRuns, workflow.retry(), Instant.now())
+        return boardService.listDispatchCandidates(workflow.activeStatuses(), lastRuns, rejectedRounds,
+                        workflow.reviewMaxRounds(), workflow.retry(), Instant.now())
                 .filter(candidate -> !busy.contains(candidate.task().getId()))
                 .take(free)
                 .flatMap(candidate -> launchService.runForTask(candidate.task().getId(), candidate.attempt())

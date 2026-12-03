@@ -1482,7 +1482,22 @@ class TaskBoardServiceTest {
 
         private List<DispatchCandidate> candidates(RetryPolicy policy, Map<UUID, LastRun> lastRuns, TaskEntity... tasks) {
             when(taskService.findAllLight(null)).thenReturn(Flux.just(tasks));
-            return service.listDispatchCandidates(active, lastRuns, policy, now).collectList().block();
+            return service.listDispatchCandidates(active, lastRuns, Map.of(), 10, policy, now).collectList().block();
+        }
+
+        private TaskEntity checkingWithAiCheck(Instant modified) {
+            TaskEntity task = candidate(TaskStatus.CHECKING, modified);
+            task.setAiCheck(true);
+            return task;
+        }
+
+        private LastRun reviewRun(Instant finishedAt, AgentRunStatus status, int attempt) {
+            return new LastRun(finishedAt, status, attempt, AgentRunKind.REVIEW);
+        }
+
+        private List<DispatchCandidate> reviewCandidates(Map<UUID, LastRun> lastRuns, Map<UUID, Long> rounds, TaskEntity... tasks) {
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(tasks));
+            return service.listDispatchCandidates(active, lastRuns, rounds, 10, retry, now).collectList().block();
         }
 
         private List<TaskEntity> select(Map<UUID, LastRun> lastRuns, TaskEntity... tasks) {
@@ -1546,6 +1561,107 @@ class TaskBoardServiceTest {
             manual.setAiExecution(false);
 
             assertTrue(select(Map.of(), manual).isEmpty());
+        }
+
+        @Test
+        @DisplayName("Проверка: задача в CHECKING с AI-Review после исполнителя — кандидат (попытка 1), хотя изменена до завершения запуска")
+        void testReviewCandidateAfterExecutor() {
+            TaskEntity task = checkingWithAiCheck(t0.plusSeconds(5));
+
+            assertEquals(List.of(new DispatchCandidate(task, 1)),
+                    reviewCandidates(Map.of(task.getId(), success(t0.plusSeconds(10))), Map.of(), task));
+        }
+
+        @Test
+        @DisplayName("Проверка: задача без запусков в CHECKING с AI-Review — кандидат")
+        void testReviewCandidateWithoutRuns() {
+            TaskEntity task = checkingWithAiCheck(t0);
+
+            assertEquals(List.of(new DispatchCandidate(task, 1)), reviewCandidates(Map.of(), Map.of(), task));
+        }
+
+        @Test
+        @DisplayName("Проверки нет без AI-Review и при ручном исполнении")
+        void testNoReviewWithoutAiCheckOrForManualExecution() {
+            TaskEntity noCheck = candidate(TaskStatus.CHECKING, t0);
+            TaskEntity manual = checkingWithAiCheck(t0);
+            manual.setAiExecution(false);
+
+            assertTrue(reviewCandidates(Map.of(), Map.of(), noCheck, manual).isEmpty());
+        }
+
+        @Test
+        @DisplayName("Проверка завершилась (SUCCESS/STOPPED) без вердикта и задачу не меняли — нового запуска нет")
+        void testNoReviewAfterFinishedReviewWithoutChange() {
+            TaskEntity success = checkingWithAiCheck(t0.plusSeconds(5));
+            TaskEntity stopped = checkingWithAiCheck(t0.plusSeconds(5));
+
+            assertTrue(reviewCandidates(Map.of(
+                    success.getId(), reviewRun(t0.plusSeconds(10), AgentRunStatus.SUCCESS, 1),
+                    stopped.getId(), reviewRun(t0.plusSeconds(10), AgentRunStatus.STOPPED, 1)), Map.of(), success, stopped).isEmpty());
+        }
+
+        @Test
+        @DisplayName("Задачу изменили (например, комментарий человека) после проверки — снова кандидат")
+        void testReviewAgainAfterTaskChanged() {
+            TaskEntity task = checkingWithAiCheck(t0.plusSeconds(60));
+
+            assertEquals(List.of(task.getId()), reviewCandidates(
+                    Map.of(task.getId(), reviewRun(t0.plusSeconds(10), AgentRunStatus.SUCCESS, 1)), Map.of(), task)
+                    .stream().map(c -> c.task().getId()).toList());
+        }
+
+        @Test
+        @DisplayName("Лимит кругов: 10 отказов — проверки нет, 9 — есть")
+        void testReviewLimit() {
+            TaskEntity task = checkingWithAiCheck(t0);
+
+            assertTrue(reviewCandidates(Map.of(), Map.of(task.getId(), 10L), task).isEmpty());
+            assertEquals(1, reviewCandidates(Map.of(), Map.of(task.getId(), 9L), task).size());
+        }
+
+        @Test
+        @DisplayName("Сбой проверки повторяется после паузы, до паузы и после лимита попыток — нет")
+        void testReviewRetryAfterFailed() {
+            TaskEntity task = checkingWithAiCheck(t0.plusSeconds(5));
+
+            assertEquals(List.of(new DispatchCandidate(task, 2)), reviewCandidates(
+                    Map.of(task.getId(), reviewRun(now.minusSeconds(120), AgentRunStatus.FAILED, 1)), Map.of(), task));
+            assertTrue(reviewCandidates(
+                    Map.of(task.getId(), reviewRun(now.minusSeconds(10), AgentRunStatus.FAILED, 1)), Map.of(), task).isEmpty());
+            assertTrue(reviewCandidates(
+                    Map.of(task.getId(), reviewRun(now.minusSeconds(3000), AgentRunStatus.FAILED, 3)), Map.of(), task).isEmpty());
+        }
+
+        @Test
+        @DisplayName("После отказа AI-Reviewer задача в ANALYSE снова кандидат исполнителя, хотя не менялась после запуска")
+        void testExecutorAfterRejectedReview() {
+            TaskEntity task = candidate(TaskStatus.ANALYSE, t0.plusSeconds(5));
+            task.setAiCheck(true);
+
+            assertEquals(List.of(new DispatchCandidate(task, 1)), reviewCandidates(
+                    Map.of(task.getId(), reviewRun(t0.plusSeconds(10), AgentRunStatus.SUCCESS, 1)), Map.of(), task));
+        }
+
+        @Test
+        @DisplayName("Сбойный запуск AI-Reviewer не повторяется как исполнитель")
+        void testFailedReviewNotRetriedAsExecutor() {
+            TaskEntity task = candidate(TaskStatus.ANALYSE, t0.plusSeconds(5));
+
+            assertTrue(reviewCandidates(
+                    Map.of(task.getId(), reviewRun(now.minusSeconds(3000), AgentRunStatus.FAILED, 1)), Map.of(), task).isEmpty());
+        }
+
+        @Test
+        @DisplayName("Задача CHECKING с AI-Review, даже если CHECKING в active-statuses, попадает в кандидаты один раз")
+        void testCheckingInActiveStatusesCountedOnce() {
+            TaskEntity task = checkingWithAiCheck(t0);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(task));
+
+            List<DispatchCandidate> result = service.listDispatchCandidates(
+                    EnumSet.of(TaskStatus.CHECKING), Map.of(), Map.of(), 10, retry, now).collectList().block();
+
+            assertEquals(1, result.size());
         }
 
         @Test

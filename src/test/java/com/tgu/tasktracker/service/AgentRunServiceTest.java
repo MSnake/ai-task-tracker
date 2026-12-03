@@ -24,6 +24,7 @@ import java.util.UUID;
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -291,6 +292,61 @@ class AgentRunServiceTest {
             InOrder order = inOrder(runService, registry);
             order.verify(runService).finishIfActive(run.getId(), AgentRunStatus.STOPPED, null, "задача переведена в DONE");
             order.verify(registry).destroy(run.getId());
+        }
+
+        private AgentRunEntity localReview(TaskEntity task) {
+            AgentRunEntity run = localRunOf(task);
+            run.setKind(AgentRunKind.REVIEW);
+            return run;
+        }
+
+        @Test
+        @DisplayName("Запуск AI-Reviewer останавливается, если задачу вывели из CHECKING")
+        void testStopsReviewWhenLeftChecking() {
+            TaskEntity task = task(TaskStatus.ANALYSE, false);
+            task.setAiCheck(true);
+            AgentRunEntity run = localReview(task);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(task));
+            when(runService.findActive()).thenReturn(Flux.just(run));
+
+            when(registry.find(run.getId())).thenReturn(Optional.of(mock(Process.class)));
+            when(runService.finishIfActive(run.getId(), AgentRunStatus.STOPPED, null, "задача выведена из Checking")).thenReturn(Mono.just(true));
+            when(registry.destroy(run.getId())).thenReturn(true);
+
+            StepVerifier.create(service.reconcile()).expectNext(1).verifyComplete();
+
+            verify(runService).finishIfActive(run.getId(), AgentRunStatus.STOPPED, null, "задача выведена из Checking");
+        }
+
+        @Test
+        @DisplayName("Запуск AI-Reviewer останавливается, если снята галочка AI-Review")
+        void testStopsReviewWhenAiCheckCleared() {
+            TaskEntity task = task(TaskStatus.CHECKING, false);
+            task.setAiCheck(false);
+            AgentRunEntity run = localReview(task);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(task));
+            when(runService.findActive()).thenReturn(Flux.just(run));
+
+            when(registry.find(run.getId())).thenReturn(Optional.of(mock(Process.class)));
+            when(runService.finishIfActive(run.getId(), AgentRunStatus.STOPPED, null, "у задачи снята галочка AI-Review")).thenReturn(Mono.just(true));
+            when(registry.destroy(run.getId())).thenReturn(true);
+
+            StepVerifier.create(service.reconcile()).expectNext(1).verifyComplete();
+
+            verify(runService).finishIfActive(run.getId(), AgentRunStatus.STOPPED, null, "у задачи снята галочка AI-Review");
+        }
+
+        @Test
+        @DisplayName("Запуск AI-Reviewer в CHECKING с AI-Review не останавливается; запуск исполнителя в CHECKING тоже")
+        void testKeepsReviewInChecking() {
+            TaskEntity task = task(TaskStatus.CHECKING, false);
+            task.setAiCheck(true);
+            AgentRunEntity review = localReview(task);
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(task));
+            when(runService.findActive()).thenReturn(Flux.just(review));
+
+            StepVerifier.create(service.reconcile()).expectNext(0).verifyComplete();
+            verify(runService, never()).finishIfActive(any(), any(), any(), any());
         }
 
         @Test

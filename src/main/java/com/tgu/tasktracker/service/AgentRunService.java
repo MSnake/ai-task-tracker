@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -134,7 +135,16 @@ public class AgentRunService {
         if (task.getStatus() == TaskStatus.DONE) {
             return "задача переведена в DONE";
         }
-        return Boolean.FALSE.equals(task.getAiExecution()) ? "у задачи включено ручное исполнение" : null;
+        if (Boolean.FALSE.equals(task.getAiExecution())) {
+            return "у задачи включено ручное исполнение";
+        }
+        if (run.getKind() == AgentRunKind.REVIEW) {
+            if (task.getStatus() != TaskStatus.CHECKING) {
+                return "задача выведена из Checking";
+            }
+            return Boolean.TRUE.equals(task.getAiCheck()) ? null : "у задачи снята галочка AI-Review";
+        }
+        return null;
     }
 
     private Mono<Void> doStop(AgentRunEntity run) {

@@ -37,6 +37,7 @@ import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
+import com.tgu.tasktracker.service.entity.TaskCommentEntityService;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService.LastRun;
 import com.tgu.tasktracker.service.workflow.RetryPolicy;
 import com.tgu.tasktracker.service.workflow.WorkflowService;
@@ -60,6 +61,7 @@ class AgentDispatcherTest {
     private final AgentRunEntityService runService = mock(AgentRunEntityService.class);
     private final AgentLaunchService launchService = mock(AgentLaunchService.class);
     private final AgentRunService agentRunService = mock(AgentRunService.class);
+    private final TaskCommentEntityService commentService = mock(TaskCommentEntityService.class);
     private AgentDispatcher dispatcher;
 
     @TempDir
@@ -71,11 +73,12 @@ class AgentDispatcherTest {
         properties.getAgent().setMaxConcurrent(3);
         properties.getAgent().getDispatcher().setEnabled(true);
         dispatcher = new AgentDispatcher(properties, new WorkflowService(properties), boardService, runService,
-                launchService, agentRunService);
+                launchService, agentRunService, commentService);
+        when(commentService.countRejectedSinceHuman()).thenReturn(Mono.just(Map.of()));
         when(agentRunService.reconcile()).thenReturn(Mono.just(0));
         when(runService.findActive()).thenReturn(Flux.empty());
         when(runService.lastRunByTask()).thenReturn(Mono.just(Map.of()));
-        when(boardService.listDispatchCandidates(any(), any(), any(), any())).thenReturn(Flux.empty());
+        when(boardService.listDispatchCandidates(any(), any(), any(), anyInt(), any(), any())).thenReturn(Flux.empty());
         when(launchService.runForTask(any(), anyInt())).thenAnswer(inv -> Mono.just(createTestRun(AgentRunStatus.RUNNING, true)));
     }
 
@@ -115,7 +118,7 @@ class AgentDispatcherTest {
         void testLaunchesUpToFreeSlots() {
             List<TaskEntity> candidates = List.of(task(), task(), task(), task(), task());
             when(runService.findActive()).thenReturn(Flux.just(activeRun(UUID.randomUUID())));
-            when(boardService.listDispatchCandidates(any(), any(), any(), any())).thenReturn(Flux.fromIterable(candidates).map(task -> new DispatchCandidate(task, 1)));
+            when(boardService.listDispatchCandidates(any(), any(), any(), anyInt(), any(), any())).thenReturn(Flux.fromIterable(candidates).map(task -> new DispatchCandidate(task, 1)));
 
             StepVerifier.create(dispatcher.dispatch()).expectNext(2).verifyComplete();
 
@@ -130,7 +133,7 @@ class AgentDispatcherTest {
             TaskEntity busy = task();
             TaskEntity free = task();
             when(runService.findActive()).thenReturn(Flux.just(activeRun(busy.getId())));
-            when(boardService.listDispatchCandidates(any(), any(), any(), any())).thenReturn(Flux.just(new DispatchCandidate(busy, 1), new DispatchCandidate(free, 1)));
+            when(boardService.listDispatchCandidates(any(), any(), any(), anyInt(), any(), any())).thenReturn(Flux.just(new DispatchCandidate(busy, 1), new DispatchCandidate(free, 1)));
 
             StepVerifier.create(dispatcher.dispatch()).expectNext(1).verifyComplete();
 
@@ -143,7 +146,7 @@ class AgentDispatcherTest {
         void testNoFreeSlots() {
             when(runService.findActive()).thenReturn(Flux.just(activeRun(UUID.randomUUID()),
                     activeRun(UUID.randomUUID()), activeRun(UUID.randomUUID())));
-            when(boardService.listDispatchCandidates(any(), any(), any(), any())).thenReturn(Flux.just(new DispatchCandidate(task(), 1)));
+            when(boardService.listDispatchCandidates(any(), any(), any(), anyInt(), any(), any())).thenReturn(Flux.just(new DispatchCandidate(task(), 1)));
 
             StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();
 
@@ -160,8 +163,20 @@ class AgentDispatcherTest {
 
             StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();
 
-            verify(boardService).listDispatchCandidates(eq(EnumSet.of(TaskStatus.ANALYSE)), eq(lastRuns),
+            verify(boardService).listDispatchCandidates(eq(EnumSet.of(TaskStatus.ANALYSE)), eq(lastRuns), eq(Map.of()), eq(10),
                     eq(new RetryPolicy(3, Duration.ofMinutes(1), Duration.ofMinutes(10))), any(Instant.class));
+        }
+
+        @Test
+        @DisplayName("Передаёт число отказов AI-Reviewer по задачам и лимит кругов из WORKFLOW.md")
+        void testPassesRejectedRoundsAndMaxRounds() throws IOException {
+            Files.writeString(dir.resolve("WORKFLOW.md"), "---\nreview:\n  max-rounds: 4\n---\n", StandardCharsets.UTF_8);
+            UUID taskId = UUID.randomUUID();
+            when(commentService.countRejectedSinceHuman()).thenReturn(Mono.just(Map.of(taskId, 3L)));
+
+            StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();
+
+            verify(boardService).listDispatchCandidates(any(), any(), eq(Map.of(taskId, 3L)), eq(4), any(), any(Instant.class));
         }
 
         @Test
@@ -169,7 +184,7 @@ class AgentDispatcherTest {
         void testOneFailureDoesNotStopOthers() {
             TaskEntity first = task();
             TaskEntity second = task();
-            when(boardService.listDispatchCandidates(any(), any(), any(), any())).thenReturn(Flux.just(new DispatchCandidate(first, 1), new DispatchCandidate(second, 1)));
+            when(boardService.listDispatchCandidates(any(), any(), any(), anyInt(), any(), any())).thenReturn(Flux.just(new DispatchCandidate(first, 1), new DispatchCandidate(second, 1)));
             when(launchService.runForTask(first.getId(), 1)).thenReturn(Mono.error(
                     new ImpossibleOperationException("Agent is already running", "Агент уже запущен")));
 
@@ -187,7 +202,7 @@ class AgentDispatcherTest {
         @DisplayName("Повтор запускается со своим номером попытки")
         void testLaunchesRetryWithAttempt() {
             TaskEntity retry = task();
-            when(boardService.listDispatchCandidates(any(), any(), any(), any()))
+            when(boardService.listDispatchCandidates(any(), any(), any(), anyInt(), any(), any()))
                     .thenReturn(Flux.just(new DispatchCandidate(retry, 2)));
 
             StepVerifier.create(dispatcher.dispatch()).expectNext(1).verifyComplete();
@@ -203,7 +218,7 @@ class AgentDispatcherTest {
 
             StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();
 
-            verify(boardService).listDispatchCandidates(any(), any(),
+            verify(boardService).listDispatchCandidates(any(), any(), any(), anyInt(),
                     eq(new RetryPolicy(5, Duration.ofSeconds(30), Duration.ofMinutes(5))), any(Instant.class));
         }
     }
@@ -221,7 +236,7 @@ class AgentDispatcherTest {
 
             InOrder order = inOrder(agentRunService, boardService);
             order.verify(agentRunService).reconcile();
-            order.verify(boardService).listDispatchCandidates(any(), any(), any(), any());
+            order.verify(boardService).listDispatchCandidates(any(), any(), any(), anyInt(), any(), any());
         }
 
         @Test
@@ -229,7 +244,7 @@ class AgentDispatcherTest {
         void testReconcileFailureDoesNotBlockLaunch() {
             TaskEntity candidate = task();
             when(agentRunService.reconcile()).thenReturn(Mono.error(new IllegalStateException("db")));
-            when(boardService.listDispatchCandidates(any(), any(), any(), any()))
+            when(boardService.listDispatchCandidates(any(), any(), any(), anyInt(), any(), any()))
                     .thenReturn(Flux.just(new DispatchCandidate(candidate, 1)));
 
             StepVerifier.create(dispatcher.dispatch()).expectNext(1).verifyComplete();
@@ -289,7 +304,7 @@ class AgentDispatcherTest {
         @DisplayName("Пока предыдущий тик не завершён, новый пропускается")
         void testSkipsTickWhilePreviousRunning() {
             TaskEntity candidate = task();
-            when(boardService.listDispatchCandidates(any(), any(), any(), any())).thenReturn(Flux.just(new DispatchCandidate(candidate, 1)));
+            when(boardService.listDispatchCandidates(any(), any(), any(), anyInt(), any(), any())).thenReturn(Flux.just(new DispatchCandidate(candidate, 1)));
             when(launchService.runForTask(any(), anyInt())).thenReturn(Mono.never());
 
             dispatcher.tick();

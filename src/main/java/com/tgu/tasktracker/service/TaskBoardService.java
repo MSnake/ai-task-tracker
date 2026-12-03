@@ -20,6 +20,7 @@ import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.entity.WorkspaceEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskCommentAuthorType;
@@ -164,31 +165,54 @@ public class TaskBoardService {
     }
 
     /**
-     * Кандидаты диспетчера: с AI-исполнением, статус из списка активных. Задача без запусков или изменённая после завершения
-     * последнего запуска — обычный кандидат (попытка 1). Иначе — повтор (попытка + 1), если последний запуск
-     * {@code FAILED}, лимит попыток не исчерпан и пауза после сбоя прошла. Порядок: срок, затем время создания.
+     * Кандидаты диспетчера (одно решение на задачу). Проверка AI-Reviewer: задача в {@code CHECKING} с AI-Review и
+     * AI-исполнением, лимит кругов не исчерпан, последний запуск — исполнитель, либо задача изменена после последнего
+     * запуска, либо сбой проверки с повтором (попытка + 1). Исполнитель: статус из списка активных; задача без запусков,
+     * изменённая после завершения последнего запуска или возвращённая после замечаний AI-Reviewer — попытка 1; иначе —
+     * повтор (попытка + 1), если последний запуск исполнителя {@code FAILED}, лимит попыток не исчерпан и пауза прошла.
+     * Порядок: срок, затем время создания.
      *
      * @param statuses активные статусы из WORKFLOW.md
      * @param lastRuns последний завершённый запуск по задачам
+     * @param rejectedRounds число отказов AI-Reviewer подряд по задачам (после последнего комментария человека)
+     * @param maxRounds лимит кругов «исполнитель → AI-Reviewer → Analyse»
      * @param retry    политика повтора
      * @param now      текущее время
      */
     public Flux<DispatchCandidate> listDispatchCandidates(Set<TaskStatus> statuses, Map<UUID, LastRun> lastRuns,
+                                                          Map<UUID, Long> rejectedRounds, int maxRounds,
                                                           RetryPolicy retry, Instant now) {
         return taskService.findAllLight(null)
                 .filter(task -> !Boolean.FALSE.equals(task.getAiExecution()))
-                .filter(task -> statuses.contains(task.getStatus()))
+                .filter(task -> statuses.contains(task.getStatus()) || AgentLaunchService.kindFor(task) == AgentRunKind.REVIEW)
                 .sort(Comparator.comparing(TaskEntity::getDueDate, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(TaskEntity::getCreateTime, Comparator.nullsLast(Comparator.naturalOrder())))
-                .concatMap(task -> Mono.justOrEmpty(attemptFor(task, lastRuns.get(task.getId()), retry, now))
+                .concatMap(task -> Mono.justOrEmpty(attemptFor(task, lastRuns.get(task.getId()), rejectedRounds, maxRounds, retry, now))
                         .map(attempt -> new DispatchCandidate(task, attempt)));
     }
 
-    private static Optional<Integer> attemptFor(TaskEntity task, LastRun last, RetryPolicy retry, Instant now) {
-        if (Objects.isNull(last) || changedSince(task, last.finishedAt())) {
+    private static Optional<Integer> attemptFor(TaskEntity task, LastRun last, Map<UUID, Long> rejectedRounds,
+                                                int maxRounds, RetryPolicy retry, Instant now) {
+        if (AgentLaunchService.kindFor(task) == AgentRunKind.REVIEW) {
+            if (rejectedRounds.getOrDefault(task.getId(), 0L) >= maxRounds) {
+                return Optional.empty();
+            }
+            if (Objects.isNull(last) || last.kind() == AgentRunKind.WORK || changedSince(task, last.finishedAt())) {
+                return Optional.of(1);
+            }
+            return retryAttempt(last, AgentRunKind.REVIEW, retry, now);
+        }
+        if (Objects.isNull(last) || changedSince(task, last.finishedAt())
+                || (last.kind() == AgentRunKind.REVIEW && last.status() == AgentRunStatus.SUCCESS)) {
             return Optional.of(1);
         }
-        boolean retryDue = last.status() == AgentRunStatus.FAILED && last.attempt() < retry.maxAttempts()
+        return retryAttempt(last, AgentRunKind.WORK, retry, now);
+    }
+
+    /** Повтор сбойного запуска указанного типа: лимит попыток не исчерпан и пауза после сбоя прошла. */
+    private static Optional<Integer> retryAttempt(LastRun last, AgentRunKind kind, RetryPolicy retry, Instant now) {
+        boolean retryDue = last.kind() == kind && last.status() == AgentRunStatus.FAILED
+                && last.attempt() < retry.maxAttempts()
                 && !last.finishedAt().plus(retry.delayAfter(last.attempt())).isAfter(now);
         return retryDue ? Optional.of(last.attempt() + 1) : Optional.empty();
     }
