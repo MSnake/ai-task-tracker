@@ -88,6 +88,7 @@ class AgentLaunchServiceTest {
         when(directoryService.prepare(any())).thenReturn(Mono.just(DIR));
         when(directoryService.afterRun(any())).thenReturn(Mono.empty());
         when(runService.findActive()).thenReturn(Flux.empty());
+        when(boardService.cleanupIfDone(any())).thenReturn(Mono.empty());
         when(boardService.listAgentCandidates(any())).thenReturn(Flux.empty());
     }
 
@@ -323,6 +324,31 @@ class AgentLaunchServiceTest {
 
         verify(runService).finishIfActive(RUN_ID, AgentRunStatus.SUCCESS, 0, null);
         verify(registry).remove(RUN_ID);
+    }
+
+    @Test
+    @DisplayName("После завершения запуска REVIEW вызывается очистка каталога, после WORK — нет")
+    void testReviewRunExitCleansDirectory() {
+        TaskEntity task = createTestTask(TaskStatus.CHECKING);
+        task.setAiCheck(true);
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+        when(process.exitValue()).thenReturn(0);
+        exit.complete(process);
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        verify(boardService).cleanupIfDone(TASK_ID);
+    }
+
+    @Test
+    @DisplayName("После завершения запуска WORK очистка каталога не вызывается")
+    void testWorkRunExitDoesNotCleanDirectory() {
+        when(process.exitValue()).thenReturn(0);
+        exit.complete(process);
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        verify(boardService, never()).cleanupIfDone(any());
     }
 
     @Test

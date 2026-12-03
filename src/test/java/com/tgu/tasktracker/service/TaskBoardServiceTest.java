@@ -5,13 +5,16 @@ import static com.tgu.tasktracker.TestHelper.QUESTION_ID;
 import static com.tgu.tasktracker.TestHelper.TASK_ID;
 import static com.tgu.tasktracker.TestHelper.WORKSPACE_ID;
 import static com.tgu.tasktracker.TestHelper.createTestWorkspace;
+import static com.tgu.tasktracker.TestHelper.RUN_ID;
 import static com.tgu.tasktracker.TestHelper.createTestComment;
+import static com.tgu.tasktracker.TestHelper.createTestRun;
 import static com.tgu.tasktracker.TestHelper.createTestQuestion;
 import static com.tgu.tasktracker.TestHelper.createTestTask;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,6 +29,7 @@ import java.util.UUID;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.TaskArtifactEntity;
+import com.tgu.tasktracker.dao.model.entity.TaskCommentEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
@@ -34,6 +38,7 @@ import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.dao.model.type.AgentRunKind;
+import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskCommentAuthorType;
 import com.tgu.tasktracker.dao.model.type.TaskCommentKind;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -110,6 +115,8 @@ class TaskBoardServiceTest {
         when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(true)));
         when(workspaceService.allocateNumber(WORKSPACE_ID)).thenReturn(Mono.just(7L));
         when(agentRunService.search(any(), any(), any())).thenReturn(Flux.empty());
+        when(agentRunService.findActiveReview(any())).thenReturn(Mono.empty());
+        when(agentRunService.setReviewApproved(any(), anyBoolean())).thenReturn(Mono.empty());
         when(directoryService.remove(any())).thenReturn(Mono.empty());
     }
 
@@ -875,6 +882,145 @@ class TaskBoardServiceTest {
             StepVerifier.create(service.getUnansweredQuestions(TASK_ID))
                     .expectNextMatches(q -> q.getAnswer() == null)
                     .verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Вердикт AI-Reviewer (submit_review)")
+    class SubmitReview {
+
+        private TaskEntity givenReview(TaskStatus status) {
+            TaskEntity task = createTestTask(status);
+            task.setAiCheck(true);
+            when(taskService.getById(TASK_ID)).thenAnswer(inv -> Mono.just(task));
+            when(taskService.getLightById(TASK_ID)).thenAnswer(inv -> Mono.just(task));
+            AgentRunEntity run = createTestRun(AgentRunStatus.RUNNING, true);
+            run.setKind(AgentRunKind.REVIEW);
+            when(agentRunService.findActiveReview(TASK_ID)).thenReturn(Mono.just(run));
+            return task;
+        }
+
+        private TaskCommentEntity createdComment() {
+            ArgumentCaptor<TaskCommentEntity> captor = ArgumentCaptor.forClass(TaskCommentEntity.class);
+            verify(commentService).create(captor.capture());
+            return captor.getValue();
+        }
+
+        @Test
+        @DisplayName("Замечаний нет: комментарий REVIEW_OK с текстом сервера, статус DONE, вердикт записан в запуск")
+        void testApprovedCreatesOkCommentAndMovesToDone() {
+            givenReview(TaskStatus.CHECKING);
+
+            StepVerifier.create(service.submitReview(TASK_ID, true, null))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.DONE)
+                    .verifyComplete();
+
+            TaskCommentEntity comment = createdComment();
+            assertEquals(TaskCommentKind.REVIEW_OK, comment.getKind());
+            assertEquals(TaskCommentAuthorType.AI_REVIEWER, comment.getAuthorType());
+            assertEquals("Проведена проверка агентом. Замечаний нет", comment.getText());
+            verify(agentRunService).setReviewApproved(RUN_ID, true);
+            verify(directoryService, never()).remove(any());
+        }
+
+        @Test
+        @DisplayName("Замечаний нет и передан комментарий: он дописывается; пустой комментарий игнорируется")
+        void testApprovedAppendsComment() {
+            givenReview(TaskStatus.CHECKING);
+
+            StepVerifier.create(service.submitReview(TASK_ID, true, "Мелочь: поправить README")).expectNextCount(1).verifyComplete();
+            assertEquals("Проведена проверка агентом. Замечаний нет\nМелочь: поправить README", createdComment().getText());
+        }
+
+        @Test
+        @DisplayName("Замечаний нет и пустой комментарий: текст только от сервера")
+        void testApprovedBlankCommentIgnored() {
+            givenReview(TaskStatus.CHECKING);
+
+            StepVerifier.create(service.submitReview(TASK_ID, true, "  ")).expectNextCount(1).verifyComplete();
+            assertEquals("Проведена проверка агентом. Замечаний нет", createdComment().getText());
+        }
+
+        @Test
+        @DisplayName("Есть замечания: комментарий REVIEW_REJECTED с их текстом, статус ANALYSE")
+        void testRejectedCreatesRejectedCommentAndMovesToAnalyse() {
+            givenReview(TaskStatus.CHECKING);
+
+            StepVerifier.create(service.submitReview(TASK_ID, false, "1. Нет тестов"))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.ANALYSE)
+                    .verifyComplete();
+
+            TaskCommentEntity comment = createdComment();
+            assertEquals(TaskCommentKind.REVIEW_REJECTED, comment.getKind());
+            assertEquals(TaskCommentAuthorType.AI_REVIEWER, comment.getAuthorType());
+            assertEquals("1. Нет тестов", comment.getText());
+            verify(agentRunService).setReviewApproved(RUN_ID, false);
+        }
+
+        @Test
+        @DisplayName("Замечания без текста -> ошибка валидации, комментарий не создаётся, статус не меняется")
+        void testRejectedWithoutCommentFails() {
+            givenReview(TaskStatus.CHECKING);
+
+            StepVerifier.create(service.submitReview(TASK_ID, false, " ")).expectError(ValidationException.class).verify();
+            verify(commentService, never()).create(any());
+            verify(taskService, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("Нет активного запуска REVIEW (работает исполнитель) -> ошибка")
+        void testNoActiveReviewRunFails() {
+            TaskEntity task = createTestTask(TaskStatus.CHECKING);
+            task.setAiCheck(true);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(task));
+
+            StepVerifier.create(service.submitReview(TASK_ID, true, null))
+                    .expectError(ImpossibleOperationException.class).verify();
+            verify(commentService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Задача не в CHECKING (в том числе повторный вызов после вердикта) -> ошибка, ничего не меняется")
+        void testNotCheckingFails() {
+            givenReview(TaskStatus.DONE);
+            StepVerifier.create(service.submitReview(TASK_ID, true, null)).expectError(ImpossibleOperationException.class).verify();
+
+            givenReview(TaskStatus.ANALYSE);
+            StepVerifier.create(service.submitReview(TASK_ID, false, "Ещё замечание")).expectError(ImpossibleOperationException.class).verify();
+
+            verify(commentService, never()).create(any());
+            verify(taskService, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("Во время проверки исполнительские записи запрещены, без проверки — разрешены")
+        void testExecutorWriteBlockedDuringReview() {
+            givenReview(TaskStatus.CHECKING);
+            StepVerifier.create(service.getTaskForExecutor(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
+
+            when(agentRunService.findActiveReview(TASK_ID)).thenReturn(Mono.empty());
+            StepVerifier.create(service.getTaskForExecutor(TASK_ID)).expectNextCount(1).verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Очистка каталога после завершения проверки: только если задача в DONE")
+        void testCleanupIfDone() {
+            existingForCleanup(TaskStatus.DONE);
+            StepVerifier.create(service.cleanupIfDone(TASK_ID)).verifyComplete();
+            verify(directoryService).remove(any(TaskEntity.class));
+        }
+
+        @Test
+        @DisplayName("Задача не в DONE: каталог не удаляется")
+        void testCleanupSkippedWhenNotDone() {
+            existingForCleanup(TaskStatus.ANALYSE);
+            StepVerifier.create(service.cleanupIfDone(TASK_ID)).verifyComplete();
+            verify(directoryService, never()).remove(any());
+        }
+
+        private void existingForCleanup(TaskStatus status) {
+            TaskEntity task = createTestTask(status);
+            when(taskService.getLightById(TASK_ID)).thenReturn(Mono.just(task));
         }
     }
 

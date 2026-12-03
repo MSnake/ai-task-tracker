@@ -48,6 +48,11 @@ public interface AgentRunR2dbcRepository extends R2dbcRepository<AgentRunEntity,
             + "where id = :id")
     Mono<Integer> updatePid(UUID id, Long pid);
 
+    @Modifying
+    @Query("update agent_run set review_approved = :approved, last_modify_time = (extract(epoch from now()) * 1000)::bigint "
+            + "where id = :id")
+    Mono<Integer> updateReviewApproved(UUID id, boolean approved);
+
     /**
      * Последний завершённый запуск по каждой задаче: момент завершения, статус, номер попытки и тип.
      */

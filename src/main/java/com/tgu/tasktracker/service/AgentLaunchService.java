@@ -209,7 +209,7 @@ public class AgentLaunchService {
                                         + " в app.agent.profiles"))))
                 .flatMap(process -> {
                     registry.register(run.getId(), process);
-                    watchExit(run.getId(), process, task);
+                    watchExit(run.getId(), process, task, run.getKind());
                     run.setPid(process.pid());
                     return runService.updatePid(run.getId(), process.pid()).thenReturn(run);
                 });
@@ -219,7 +219,7 @@ public class AgentLaunchService {
      * По завершении процесса фиксирует итог запуска (уже остановленный запуск не перезаписывается) и выполняет хук
      * {@code after_run}; сбой хука статус не меняет.
      */
-    private void watchExit(UUID runId, Process process, TaskEntity task) {
+    private void watchExit(UUID runId, Process process, TaskEntity task, AgentRunKind kind) {
         Mono.fromFuture(process.onExit())
                 .flatMap(finished -> {
                     int exitCode = finished.exitValue();
@@ -231,10 +231,24 @@ public class AgentLaunchService {
                             log.warn("Хук after_run задачи {} завершился с ошибкой: {}", task.getId(), e.getMessage());
                             return Mono.empty();
                         })
+                        .then(cleanupAfterReview(kind, task))
                         .thenReturn(updated))
                 .doFinally(signal -> registry.remove(runId))
                 .subscribe(updated -> { },
                         e -> log.error("Не удалось записать завершение запуска агента {}: {}", runId, e.getMessage()));
+    }
+
+    /**
+     * После завершения проверки закрытой задаче удаляется каталог (во время проверки он занят процессом AI-Reviewer).
+     */
+    private Mono<Void> cleanupAfterReview(AgentRunKind kind, TaskEntity task) {
+        if (kind != AgentRunKind.REVIEW) {
+            return Mono.empty();
+        }
+        return boardService.cleanupIfDone(task.getId()).onErrorResume(e -> {
+            log.warn("Не удалось очистить каталог задачи {} после проверки: {}", task.getId(), e.getMessage());
+            return Mono.empty();
+        });
     }
 
     /**

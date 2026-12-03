@@ -1,7 +1,7 @@
 package com.tgu.tasktracker.service;
 
 /**
- * Источник действия над задачей: человек (UI/REST) ИИ-агент (MCP) или AI-Reviewer.
+ * Источник действия над задачей: человек (UI/REST), ИИ-агент (MCP) или AI-Reviewer.
  */
 public enum ActorType {
     HUMAN,

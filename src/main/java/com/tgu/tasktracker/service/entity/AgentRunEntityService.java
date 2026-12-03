@@ -63,6 +63,21 @@ public class AgentRunEntityService extends BaseEntityService<AgentRunEntity, UUI
         return repository.search(taskId, status == null ? null : status.name(), active);
     }
 
+    /**
+     * Активный запуск проверки (AI-Reviewer) задачи; пусто, если проверка не идёт.
+     */
+    public Mono<AgentRunEntity> findActiveReview(UUID taskId) {
+        return repository.search(taskId, null, true).filter(run -> run.getKind() == AgentRunKind.REVIEW).next();
+    }
+
+    /**
+     * Записывает вердикт проверки в запуск: {@code true} — замечаний нет, {@code false} — есть замечания.
+     */
+    @Transactional
+    public Mono<Void> setReviewApproved(UUID runId, boolean approved) {
+        return repository.updateReviewApproved(runId, approved).then();
+    }
+
     public Flux<AgentRunEntity> findActive() {
         return repository.findByActiveTrue();
     }

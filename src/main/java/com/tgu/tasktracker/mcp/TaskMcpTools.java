@@ -121,7 +121,7 @@ public class TaskMcpTools {
             @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Solution text in Markdown") String markdown) {
         UUID id = resolveId(taskId);
-        return await(boardService.getTaskForAgent(id).then(boardService.setSolution(id, markdown))
+        return await(boardService.getTaskForExecutor(id).then(boardService.setSolution(id, markdown))
                 .map(taskMapper::entityToResponseDto));
     }
 
@@ -132,7 +132,7 @@ public class TaskMcpTools {
             @ToolParam(description = "Absolute http or https URL") String url,
             @ToolParam(description = "Link title, defaults to the URL", required = false) String name) {
         UUID id = resolveId(taskId);
-        return await(boardService.getTaskForAgent(id).then(boardService.addLinkArtifact(id, url, name))
+        return await(boardService.getTaskForExecutor(id).then(boardService.addLinkArtifact(id, url, name))
                 .map(artifactMapper::entityToResponseDto));
     }
 
@@ -147,7 +147,7 @@ public class TaskMcpTools {
             @ToolParam(description = "'text' (default) or 'base64'", required = false) String encoding) {
         UUID id = resolveId(taskId);
         byte[] data = ParseUtils.decodeContent(content, encoding);
-        return await(boardService.getTaskForAgent(id)
+        return await(boardService.getTaskForExecutor(id)
                 .then(boardService.addFileArtifact(id, fileName, null, data))
                 .map(artifactMapper::entityToResponseDto));
     }
@@ -161,6 +161,18 @@ public class TaskMcpTools {
         UUID id = resolveId(taskId);
         TaskStatus parsed = ParseUtils.parseStatus(status);
         return await(boardService.getTaskForAgent(id).then(boardService.changeStatus(id, parsed, ActorType.AGENT)).map(taskMapper::entityToResponseDto));
+    }
+
+    @Tool(name = "submit_review", description = "For AI-Reviewer only: finish the review of a task in CHECKING. "
+            + "approved=true means no remarks: the task gets the comment 'Проведена проверка агентом. Замечаний нет' and moves to DONE. "
+            + "approved=false requires comment with the list of remarks: it is saved as a comment and the task returns to ANALYSE. "
+            + "Works only during the review run of this task; do not change the task or its solution while reviewing.")
+    public TaskResponseDto submitReview(
+            @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
+            @ToolParam(description = "true - no remarks, false - there are remarks") Boolean approved,
+            @ToolParam(description = "Remarks (required when approved=false); optional note when approved=true", required = false) String comment) {
+        UUID id = resolveId(taskId);
+        return await(boardService.submitReview(id, Boolean.TRUE.equals(approved), comment).map(taskMapper::entityToResponseDto));
     }
 
     @Tool(name = "ask_question", description = "Record a question of the agent to the human and move the task to REVISION. Returns questionId."

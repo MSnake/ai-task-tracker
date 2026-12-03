@@ -67,6 +67,9 @@ public class TaskBoardService {
     private static final Set<TaskStatus> AGENT_STATUSES = EnumSet.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE,
             TaskStatus.IN_PROGRESS, TaskStatus.CHECKING);
 
+    /** Текст комментария AI-Reviewer при успешной проверке. */
+    private static final String REVIEW_OK_TEXT = "Проведена проверка агентом. Замечаний нет";
+
     /** Максимальная длина комментария. */
     private static final int MAX_COMMENT_LENGTH = 10_000;
 
@@ -236,7 +239,7 @@ public class TaskBoardService {
      */
     @Transactional
     public Mono<TaskEntity> updateTaskByAgent(UUID taskId, String title, String description, Instant dueDate, Boolean aiExecution) {
-        Mono<TaskEntity> patch = Mono.defer(() -> getTaskForAgent(taskId)
+        Mono<TaskEntity> patch = Mono.defer(() -> getTaskForExecutor(taskId)
                 .then(Mono.defer(() -> patchTask(taskId, title, description, dueDate))));
         if (Objects.isNull(aiExecution)) {
             return patch;
@@ -353,7 +356,8 @@ public class TaskBoardService {
     /**
      * Смена статуса на любой (порядок этапов не ограничен). Перевести задачу в {@link TaskStatus#DONE}
      * может только человек (агенту максимум доступен {@link TaskStatus#CHECKING}); у задачи с AI-Review — только
-     * AI-Reviewer при успешной проверке.
+     * AI-Reviewer при успешной проверке (каталог после него очищается по завершении запуска проверки,
+     * см. {@link #cleanupIfDone}).
      */
     @Transactional
     public Mono<TaskEntity> changeStatus(UUID taskId, TaskStatus status, ActorType actor) {
@@ -369,11 +373,60 @@ public class TaskBoardService {
             }
             task.setStatus(status);
             return taskService.update(task);
-        }).flatMap(saved -> status == TaskStatus.DONE
+        }).flatMap(saved -> status == TaskStatus.DONE && actor != ActorType.REVIEWER
                         ? removeDirectoryIfIdle(saved).thenReturn(saved)
                         : Mono.just(saved))
                 .doOnSuccess(saved -> log.info("Задача {} переведена в статус {}", taskId, status))
                 .doOnError(e -> log.error("Не удалось сменить статус задачи {}: {}", taskId, e.getMessage()));
+    }
+
+    /**
+     * Завершает проверку (AI-Reviewer): в одной транзакции пишет комментарий и меняет статус. Замечаний нет —
+     * комментарий {@code REVIEW_OK} и {@code DONE}; есть замечания ({@code comment} обязателен) — комментарий
+     * {@code REVIEW_REJECTED} и {@code ANALYSE}. Принимается только при активном запуске проверки и статусе
+     * {@code CHECKING}.
+     */
+    @Transactional
+    public Mono<TaskEntity> submitReview(UUID taskId, boolean approved, String comment) {
+        return agentRunService.findActiveReview(taskId)
+                .switchIfEmpty(Mono.error(new ImpossibleOperationException("No active review run for task " + taskId,
+                        "Проверку может завершить только запущенный AI-Reviewer")))
+                .flatMap(run -> taskService.getById(taskId).flatMap(task -> {
+                    if (task.getStatus() != TaskStatus.CHECKING) {
+                        return Mono.<TaskEntity>error(new ImpossibleOperationException(
+                                "Task is not in CHECKING: " + taskId, "Задача не в статусе Checking"));
+                    }
+                    String remarks = StringUtils.hasText(comment) ? comment.trim() : null;
+                    if (!approved && Objects.isNull(remarks)) {
+                        return Mono.<TaskEntity>error(new ValidationException(
+                                "Remarks are required when review is rejected", "Укажите замечания"));
+                    }
+                    if (Objects.nonNull(remarks)) {
+                        questionTextValidator.validate(remarks);
+                    }
+                    String text = !approved ? remarks
+                            : Objects.isNull(remarks) ? REVIEW_OK_TEXT : REVIEW_OK_TEXT + "\n" + remarks;
+                    return commentService.create(TaskCommentEntity.builder()
+                                    .taskId(taskId)
+                                    .authorType(TaskCommentAuthorType.AI_REVIEWER)
+                                    .kind(approved ? TaskCommentKind.REVIEW_OK : TaskCommentKind.REVIEW_REJECTED)
+                                    .text(text)
+                                    .build())
+                            .then(changeStatus(taskId, approved ? TaskStatus.DONE : TaskStatus.ANALYSE, ActorType.REVIEWER))
+                            .flatMap(saved -> agentRunService.setReviewApproved(run.getId(), approved).thenReturn(saved));
+                }))
+                .doOnSuccess(saved -> log.info("Проверка задачи {} завершена: замечаний нет = {}, статус {}", taskId,
+                        approved, saved.getStatus()))
+                .doOnError(e -> log.error("Не удалось завершить проверку задачи {}: {}", taskId, e.getMessage()));
+    }
+
+    /**
+     * Удаляет каталог задачи после завершения запуска проверки, если задача закрыта ({@code DONE}).
+     */
+    public Mono<Void> cleanupIfDone(UUID taskId) {
+        return taskService.getLightById(taskId)
+                .filter(task -> task.getStatus() == TaskStatus.DONE)
+                .flatMap(this::removeDirectoryIfIdle);
     }
 
     /**
@@ -650,6 +703,19 @@ public class TaskBoardService {
                 ? Mono.<TaskEntity>error(new ImpossibleOperationException("Task " + taskId + " has manual execution: "
                 + "agents must not work on it", "У задачи ручное исполнение: агентам запрещено брать её в работу"))
                 : Mono.just(task));
+    }
+
+    /**
+     * Задача для записи исполнителем (изменение полей, решение, вложения): как {@link #getTaskForAgent}, но во время
+     * проверки AI-Reviewer запись запрещена.
+     */
+    public Mono<TaskEntity> getTaskForExecutor(UUID taskId) {
+        return getTaskForAgent(taskId).flatMap(task -> agentRunService.findActiveReview(taskId).hasElement()
+                .flatMap(reviewing -> reviewing
+                        ? Mono.<TaskEntity>error(new ImpossibleOperationException(
+                        "AI-Reviewer must not change the task: " + taskId,
+                        "AI-Reviewer не может изменять задачу, решение и вложения"))
+                        : Mono.just(task)));
     }
 
     /**

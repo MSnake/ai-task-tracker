@@ -63,6 +63,7 @@ class TaskMcpToolsTest {
     @org.junit.jupiter.api.BeforeEach
     void allowAgent() {
         when(boardService.getTaskForAgent(any())).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
+        when(boardService.getTaskForExecutor(any())).thenReturn(Mono.just(createTestTask(TaskStatus.BACKLOG)));
     }
 
     @MockitoBean
@@ -107,6 +108,44 @@ class TaskMcpToolsTest {
 
             assertEquals(1, result.size());
             assertEquals("TEAM-1", result.get(0).getKey());
+        }
+    }
+
+    @Nested
+    @DisplayName("submit_review")
+    class SubmitReview {
+
+        @Test
+        @DisplayName("Передаёт вердикт сервису и возвращает задачу")
+        void testOk() {
+            when(boardService.submitReview(TASK_ID, false, "1. Нет тестов"))
+                    .thenReturn(Mono.just(createTestTask(TaskStatus.ANALYSE)));
+
+            assertEquals(TASK_ID, tools.submitReview(TASK, false, "1. Нет тестов").getId());
+            verify(boardService).submitReview(TASK_ID, false, "1. Нет тестов");
+        }
+
+        @Test
+        @DisplayName("Во время проверки set_solution, add_link и add_artifact возвращают ошибку")
+        void testExecutorWritesBlockedDuringReview() {
+            when(boardService.setSolution(any(), any())).thenReturn(Mono.empty());
+            when(boardService.addLinkArtifact(any(), any(), any())).thenReturn(Mono.empty());
+            when(boardService.addFileArtifact(any(), any(), any(), any())).thenReturn(Mono.empty());
+            when(boardService.getTaskForExecutor(TASK_ID)).thenReturn(Mono.error(
+                    new ImpossibleOperationException("AI-Reviewer must not change the task", "AI-Reviewer не может изменять задачу")));
+
+            assertThrows(ImpossibleOperationException.class, () -> tools.setSolution(TASK, "текст"));
+            assertThrows(ImpossibleOperationException.class, () -> tools.addLink(TASK, "https://example.org", null));
+            assertThrows(ImpossibleOperationException.class, () -> tools.addArtifact(TASK, "a.txt", "x", null));
+        }
+
+        @Test
+        @DisplayName("Ошибка сервиса возвращается как ошибка инструмента")
+        void testError() {
+            when(boardService.submitReview(TASK_ID, true, null)).thenReturn(Mono.error(
+                    new ImpossibleOperationException("No active review run", "Проверку может завершить только запущенный AI-Reviewer")));
+
+            assertThrows(ImpossibleOperationException.class, () -> tools.submitReview(TASK, true, null));
         }
     }
 
@@ -410,7 +449,7 @@ class TaskMcpToolsTest {
         @Test
         @DisplayName("Manual-задача: решение и вложения запрещены")
         void testManual() {
-            when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.error(
+            when(boardService.getTaskForExecutor(TASK_ID)).thenReturn(Mono.error(
                     new ImpossibleOperationException("marked Manual", "Задача помечена как Manual")));
             when(boardService.setSolution(any(), any())).thenReturn(Mono.empty());
             when(boardService.addLinkArtifact(any(), any(), any())).thenReturn(Mono.empty());
