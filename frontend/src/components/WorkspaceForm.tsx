@@ -11,7 +11,7 @@ export interface WorkspaceFormValues {
   code?: string;
   name: string;
   description: string;
-  manual: boolean;
+  aiExecution: boolean;
   isDefault: boolean;
 }
 
@@ -27,7 +27,7 @@ export function WorkspaceForm({ workspace, busy = false, onSubmit, onCancel }: P
   const [code, setCode] = useState(workspace?.code ?? '');
   const [name, setName] = useState(workspace?.name ?? '');
   const [description, setDescription] = useState(workspace?.description ?? '');
-  const [manual, setManual] = useState(workspace?.manual ?? false);
+  const [aiExecution, setAiExecution] = useState(workspace?.aiExecution ?? true);
   const [isDefault, setIsDefault] = useState(workspace?.isDefault ?? false);
   const [codeError, setCodeError] = useState('');
   const [nameError, setNameError] = useState('');
@@ -46,7 +46,7 @@ export function WorkspaceForm({ workspace, busy = false, onSubmit, onCancel }: P
       ...(workspace ? {} : { code }),
       name: name.trim(),
       description,
-      manual,
+      aiExecution,
       isDefault,
     });
   };
@@ -98,10 +98,8 @@ export function WorkspaceForm({ workspace, busy = false, onSubmit, onCancel }: P
         <input className="input" value="" disabled placeholder="Пока недоступно" readOnly />
       </label>
       <label className="check">
-        <input type="checkbox" checked={manual} onChange={(event) => setManual(event.target.checked)} />
-        <span>
-          Manual по умолчанию <span className="field__hint">- новые задачи области помечаются Manual</span>
-        </span>
+        <input type="checkbox" checked={aiExecution} onChange={(event) => setAiExecution(event.target.checked)} />
+        <span>Новые задачи по-умолчанию для AI исполнения</span>
       </label>
       <label className="check">
         <input

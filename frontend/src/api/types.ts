@@ -27,7 +27,8 @@ export interface Task {
   iconUrl?: string | null;
   dueDate?: string | null;
   questionsCount?: number | null;
-  manual?: boolean | null;
+  /** AI исполнение: false - ручное исполнение, агенты задачу не берут. */
+  aiExecution?: boolean | null;
   agent?: string | null;
   agentModel?: string | null;
   unansweredQuestionsCount?: number | null;
@@ -41,7 +42,7 @@ export interface Task {
 export interface TaskInput {
   title: string;
   workspaceId?: string;
-  manual?: boolean;
+  aiExecution?: boolean;
   agent?: string;
   agentModel?: string;
   solution?: string;
@@ -65,7 +66,7 @@ export interface Workspace {
   name: string;
   description?: string | null;
   owner?: string | null;
-  manual: boolean;
+  aiExecution: boolean;
   isDefault: boolean;
   tasksCount: number;
   createTime: string;
@@ -78,7 +79,7 @@ export interface WorkspaceInput {
   name?: string;
   description?: string;
   owner?: string;
-  manual?: boolean;
+  aiExecution?: boolean;
   isDefault?: boolean;
 }
 

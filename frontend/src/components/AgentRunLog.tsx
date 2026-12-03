@@ -31,7 +31,7 @@ export function AgentRunLog({ run, onClose }: Props) {
     <aside className="run-log" aria-label="Лог запуска агента">
       <div className="run-log__head">
         <div className="run-log__title">
-          <h3>{run.taskTitle ?? 'Все задачи без метки Manual'}</h3>
+          <h3>{run.taskTitle ?? 'Все задачи с AI-исполнением'}</h3>
           <AgentRunStatusBadge run={run} />
           <button type="button" className="icon-btn" aria-label="Закрыть лог" onClick={onClose}>
             ✕

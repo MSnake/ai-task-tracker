@@ -13,7 +13,7 @@ interface Props {
   /** Показывать число неотвеченных вопросов (панель Revision). */
   showQuestions?: boolean;
   overlay?: boolean;
-  /** Запуск агента для задачи; кнопка показывается только у задач без метки Manual. */
+  /** Запуск агента для задачи; кнопка показывается только у задач с AI-исполнением. */
   onRunAgent?: (id: string) => void;
   /** Показывать метку рабочей области рядом с ключом (общая доска «Все задачи»). */
   showWorkspace?: boolean;
@@ -55,7 +55,7 @@ export function TaskCard({ task, onOpen, showQuestions = false, overlay = false,
           </div>
         )}
         <div className="task-card__title">{task.title}</div>
-        <ModeBadge manual={task.manual} />
+        <ModeBadge aiExecution={task.aiExecution} />
         <div className="task-card__meta">Создана: {formatDate(task.createTime)}</div>
         {task.dueDate && (
           <div className={`task-card__meta task-card__due${overdue ? ' task-card__due--overdue' : ''}`}>
@@ -66,7 +66,7 @@ export function TaskCard({ task, onOpen, showQuestions = false, overlay = false,
           <div className="task-card__questions">Неотвеченных вопросов: {unanswered}</div>
         )}
       </div>
-      {onRunAgent && !task.manual && !overlay && (
+      {onRunAgent && task.aiExecution !== false && !overlay && (
         <AgentRunButton label="Запустить агента для задачи" size="sm" onRun={() => onRunAgent(task.id)} />
       )}
     </div>

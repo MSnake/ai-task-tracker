@@ -54,7 +54,7 @@ describe('TaskModal', () => {
   it('показывает решение в Markdown, вложения и метку исполнителя', async () => {
     renderModal(
       makeTask({
-        manual: false,
+        aiExecution: true,
         solution: '## Итог\n\nСмотрите [отчёт](https://example.com/r)',
         questions: [],
         artifacts: [
@@ -204,9 +204,9 @@ describe('TaskModal', () => {
     expect(within(agent).queryByText(/по умолчанию/)).not.toBeInTheDocument();
   });
 
-  it('Manual-задача: нет выбора агента и кнопки запуска даже в Revision', async () => {
-    renderModal(makeTask({ status: 'REVISION', manual: true, questions: [], artifacts: [] }));
-    await screen.findByRole('img', { name: 'Manual' });
+  it('Задача с ручным исполнением: нет выбора агента и кнопки запуска даже в Revision', async () => {
+    renderModal(makeTask({ status: 'REVISION', aiExecution: false, questions: [], artifacts: [] }));
+    await screen.findByRole('img', { name: 'Ручное исполнение' });
     expect(screen.queryByRole('combobox', { name: 'Агент исполнения' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Запустить агента' })).not.toBeInTheDocument();
   });

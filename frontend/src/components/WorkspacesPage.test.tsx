@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) =>
 
 const workspaces = [
   makeWorkspace({ id: 'w1', code: 'TEAM', name: 'Команда разработки', isDefault: true, tasksCount: 8 }),
-  makeWorkspace({ id: 'w2', code: 'TEAMCVSI', name: 'Команда CVSI', manual: true, tasksCount: 4 }),
+  makeWorkspace({ id: 'w2', code: 'TEAMCVSI', name: 'Команда CVSI', aiExecution: false, tasksCount: 4 }),
   makeWorkspace({ id: 'w3', code: 'EMPTY', name: 'Пустая', tasksCount: 0 }),
 ];
 
@@ -42,7 +42,7 @@ const bodyOf = (fetchMock: ReturnType<typeof vi.fn>, method: string) => {
 };
 
 describe('WorkspacesPage', () => {
-  it('показывает таблицу областей: код, название, Manual, число задач, звёздочку у области по умолчанию', async () => {
+  it('показывает таблицу областей: код, название, AI исполнение, число задач, звёздочку у области по умолчанию', async () => {
     setup();
 
     const row = (await screen.findByText('Команда разработки')).closest('tr') as HTMLElement;
@@ -50,7 +50,8 @@ describe('WorkspacesPage', () => {
     expect(within(row).getByText('8')).toBeInTheDocument();
     expect(within(row).getByText('★')).toBeInTheDocument();
     const manualRow = screen.getByText('Команда CVSI').closest('tr') as HTMLElement;
-    expect(within(manualRow).getByText('Manual')).toBeInTheDocument();
+    expect(within(manualRow).getByText('нет')).toBeInTheDocument();
+    expect(within(row).getByText('да')).toBeInTheDocument();
   });
 
   it('«Вернуться к доске» вызывает onBack', async () => {
@@ -72,7 +73,7 @@ describe('WorkspacesPage', () => {
     await waitFor(() => expect(bodyOf(fetchMock, 'POST')).toBeDefined());
     expect(bodyOf(fetchMock, 'POST')).toEqual({
       url: '/api/v1/workspace',
-      body: { code: 'NEW1', name: 'Новая', description: '', manual: false, isDefault: false },
+      body: { code: 'NEW1', name: 'Новая', description: '', aiExecution: true, isDefault: false },
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });

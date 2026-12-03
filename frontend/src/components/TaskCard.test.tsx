@@ -37,24 +37,24 @@ describe('TaskCard', () => {
     expect(screen.getByText('Дедлайн: 01.01.2020')).toHaveClass('task-card__due--overdue');
   });
 
-  it('показывает голову человека (Manual) у помеченных и голову робота (AI) у остальных', () => {
-    const { unmount } = renderCard(makeTask({ manual: true }));
-    expect(screen.getByRole('img', { name: 'Manual' })).toBeInTheDocument();
+  it('показывает голову человека (ручное исполнение) и голову робота (AI)', () => {
+    const { unmount } = renderCard(makeTask({ aiExecution: false }));
+    expect(screen.getByRole('img', { name: 'Ручное исполнение' })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'AI' })).not.toBeInTheDocument();
     unmount();
 
-    renderCard(makeTask({ manual: false }));
+    renderCard(makeTask({ aiExecution: true }));
     expect(screen.getByRole('img', { name: 'AI' })).toBeInTheDocument();
-    expect(screen.queryByRole('img', { name: 'Manual' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Ручное исполнение' })).not.toBeInTheDocument();
   });
 
-  it('показывает кнопку запуска агента только у задач без Manual', async () => {
+  it('показывает кнопку запуска агента только у задач с AI-исполнением', async () => {
     const user = userEvent.setup();
     const onRun = vi.fn();
     const onOpen = vi.fn();
     const { unmount } = render(
       <DndContext>
-        <TaskCard task={makeTask({ manual: false })} onOpen={onOpen} onRunAgent={onRun} />
+        <TaskCard task={makeTask({ aiExecution: true })} onOpen={onOpen} onRunAgent={onRun} />
       </DndContext>,
     );
 
@@ -65,7 +65,7 @@ describe('TaskCard', () => {
 
     render(
       <DndContext>
-        <TaskCard task={makeTask({ manual: true })} onOpen={onOpen} onRunAgent={onRun} />
+        <TaskCard task={makeTask({ aiExecution: false })} onOpen={onOpen} onRunAgent={onRun} />
       </DndContext>,
     );
     expect(screen.queryByRole('button', { name: 'Запустить агента для задачи' })).not.toBeInTheDocument();

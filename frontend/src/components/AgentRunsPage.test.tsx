@@ -62,7 +62,7 @@ describe('AgentRunsPage', () => {
     expect(groups.map((row) => row.textContent)).toEqual(['Активные', 'Завершённые']);
     expect(screen.getByText('Исправить валидацию')).toBeInTheDocument();
     expect(screen.getByText('Обновить README')).toBeInTheDocument();
-    expect(screen.getByText('Все задачи без метки Manual')).toBeInTheDocument();
+    expect(screen.getByText('Все задачи с AI-исполнением')).toBeInTheDocument();
   });
 
   it('показывает код выхода под статусом завершённых запусков', async () => {

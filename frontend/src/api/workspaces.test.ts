@@ -19,11 +19,11 @@ describe('api: рабочие области', () => {
     const fetchMock = vi.fn(() => json({ id: 'w1', code: 'TEAM' }, 201));
     vi.stubGlobal('fetch', fetchMock);
 
-    await api.createWorkspace({ code: 'TEAM', name: 'Команда', manual: true });
+    await api.createWorkspace({ code: 'TEAM', name: 'Команда', aiExecution: false });
 
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/workspace',
-      expect.objectContaining({ method: 'POST', body: JSON.stringify({ code: 'TEAM', name: 'Команда', manual: true }) }),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ code: 'TEAM', name: 'Команда', aiExecution: false }) }),
     );
   });
 

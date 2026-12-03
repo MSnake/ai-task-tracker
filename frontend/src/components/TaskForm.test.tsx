@@ -34,7 +34,7 @@ describe('TaskForm', () => {
     expect(onSubmit).toHaveBeenCalledWith({
       title: 'Новая задача',
       description: '',
-      manual: false,
+      aiExecution: true,
       solution: '',
       dueDate: null,
       icon: { kind: 'keep' },
@@ -90,29 +90,31 @@ describe('TaskForm', () => {
   });
 });
 
-describe('TaskForm: метка Manual', () => {
-  it('позволяет поставить метку при создании', async () => {
+describe('TaskForm: AI исполнение', () => {
+  it('по умолчанию отмечено, а снятие галочки отправляется как ручное исполнение', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     render(<TaskForm fixedWorkspace={makeWorkspace()} onSubmit={onSubmit} onCancel={() => undefined} />);
 
-    await user.type(screen.getByLabelText('Название'), 'Ручная');
-    await user.click(screen.getByLabelText(/Manual/));
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ manual: true }));
-  });
-
-  it('позволяет снять метку при редактировании', async () => {
-    const user = userEvent.setup();
-    const onSubmit = vi.fn();
-    render(<TaskForm task={makeTask({ manual: true })} onSubmit={onSubmit} onCancel={() => undefined} />);
-
-    const checkbox = screen.getByLabelText(/Manual/);
+    const checkbox = screen.getByLabelText('AI исполнение');
     expect(checkbox).toBeChecked();
+    await user.type(screen.getByLabelText('Название'), 'Ручная');
     await user.click(checkbox);
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ manual: false }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ aiExecution: false }));
+  });
+
+  it('при редактировании задачи с ручным исполнением галочка снята и её можно поставить', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<TaskForm task={makeTask({ aiExecution: false })} onSubmit={onSubmit} onCancel={() => undefined} />);
+
+    const checkbox = screen.getByLabelText('AI исполнение');
+    expect(checkbox).not.toBeChecked();
+    await user.click(checkbox);
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ aiExecution: true }));
   });
 });

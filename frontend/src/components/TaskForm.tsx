@@ -13,7 +13,7 @@ const EMOJI_PRESETS = ['🚀', '🤖', '🔥', '✅', '📌', '💡'];
 export interface TaskFormValues {
   title: string;
   description: string;
-  manual: boolean;
+  aiExecution: boolean;
   solution: string;
   dueDate: string | null;
   icon: IconChange;
@@ -49,9 +49,9 @@ export function TaskForm({ task, fixedWorkspace, workspaces, busy = false, onSub
   const workspaceId =
     chosenWorkspaceId ?? fixedWorkspace?.id ?? (needsWorkspace ? workspaces?.find((item) => item.isDefault)?.id : undefined) ?? '';
   const selectedWorkspace = fixedWorkspace ?? workspaces?.find((item) => item.id === workspaceId);
-  // Manual следует значению области, пока пользователь не изменил чекбокс вручную
-  const [manualOverride, setManualOverride] = useState<boolean | null>(task ? (task.manual ?? false) : null);
-  const manual = manualOverride ?? selectedWorkspace?.manual ?? false;
+  // «AI исполнение» следует значению области, пока пользователь не изменил чекбокс вручную
+  const [aiExecutionOverride, setAiExecutionOverride] = useState<boolean | null>(task ? task.aiExecution !== false : null);
+  const aiExecution = aiExecutionOverride ?? selectedWorkspace?.aiExecution !== false;
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
   const [dueDate, setDueDate] = useState(dueDateToInput(task?.dueDate));
@@ -130,7 +130,7 @@ export function TaskForm({ task, fixedWorkspace, workspaces, busy = false, onSub
       onSubmit({
         title: title.trim(),
         description,
-        manual,
+        aiExecution,
         solution,
         dueDate: inputToDueDate(dueDate),
         icon,
@@ -141,10 +141,10 @@ export function TaskForm({ task, fixedWorkspace, workspaces, busy = false, onSub
 
   const preview =
     mode === 'emoji' && emoji
-      ? { iconType: 'EMOJI' as const, iconEmoji: emoji, iconUrl: null, manual }
+      ? { iconType: 'EMOJI' as const, iconEmoji: emoji, iconUrl: null, aiExecution }
       : mode === 'default' && iconTouched
-        ? { iconType: 'DEFAULT' as const, iconEmoji: null, iconUrl: null, manual }
-        : { iconType: task?.iconType ?? ('DEFAULT' as const), iconEmoji: task?.iconEmoji, iconUrl: task?.iconUrl, manual };
+        ? { iconType: 'DEFAULT' as const, iconEmoji: null, iconUrl: null, aiExecution }
+        : { iconType: task?.iconType ?? ('DEFAULT' as const), iconEmoji: task?.iconEmoji, iconUrl: task?.iconUrl, aiExecution };
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
@@ -215,10 +215,8 @@ export function TaskForm({ task, fixedWorkspace, workspaces, busy = false, onSub
         <input className="input" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
       </label>
       <label className="check">
-        <input type="checkbox" checked={manual} onChange={(event) => setManualOverride(event.target.checked)} />
-        <span>
-          Manual <span className="field__hint">- агенты не берут задачу в работу</span>
-        </span>
+        <input type="checkbox" checked={aiExecution} onChange={(event) => setAiExecutionOverride(event.target.checked)} />
+        <span>AI исполнение</span>
       </label>
       <fieldset className="field icon-editor">
         <legend className="field__label">Иконка</legend>

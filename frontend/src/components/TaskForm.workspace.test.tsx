@@ -7,7 +7,7 @@ import { makeTask, makeWorkspace } from '../test/fixtures';
 import { TaskForm } from './TaskForm';
 
 const team = makeWorkspace({ id: 'w1', code: 'TEAM', name: 'Команда разработки', isDefault: true });
-const manualArea = makeWorkspace({ id: 'w2', code: 'TEAMCVSI', name: 'Команда CVSI', manual: true });
+const manualArea = makeWorkspace({ id: 'w2', code: 'TEAMCVSI', name: 'Команда CVSI', aiExecution: false });
 
 function setup(props: { fixedWorkspace?: Workspace; workspaces?: Workspace[] }) {
   const onSubmit = vi.fn();
@@ -26,10 +26,10 @@ describe('TaskForm: рабочая область', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ title: 'Задача', workspaceId: 'w1' }));
   });
 
-  it('Manual области отмечен сразу, когда область зафиксирована', () => {
+  it('«AI исполнение» области снято сразу, когда область зафиксирована', () => {
     setup({ fixedWorkspace: manualArea });
 
-    expect(screen.getByRole('checkbox', { name: /Manual/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'AI исполнение' })).not.toBeChecked();
   });
 
   it('на «Все задачи» есть обязательный выбор области, предвыбрана область по умолчанию', async () => {
@@ -53,19 +53,19 @@ describe('TaskForm: рабочая область', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('при смене области Manual обновляется, пока пользователь не менял чекбокс вручную', async () => {
+  it('при смене области «AI исполнение» обновляется, пока пользователь не менял чекбокс вручную', async () => {
     const { user } = setup({ workspaces: [team, manualArea] });
-    const manual = screen.getByRole('checkbox', { name: /Manual/ });
-    expect(manual).not.toBeChecked();
+    const aiExecution = screen.getByRole('checkbox', { name: 'AI исполнение' });
+    expect(aiExecution).toBeChecked();
 
     await user.selectOptions(screen.getByLabelText('Рабочая область'), 'w2');
-    expect(manual).toBeChecked();
+    expect(aiExecution).not.toBeChecked();
 
-    await user.click(manual);
-    expect(manual).not.toBeChecked();
+    await user.click(aiExecution);
+    expect(aiExecution).toBeChecked();
     await user.selectOptions(screen.getByLabelText('Рабочая область'), 'w1');
     await user.selectOptions(screen.getByLabelText('Рабочая область'), 'w2');
-    expect(manual).not.toBeChecked();
+    expect(aiExecution).toBeChecked();
   });
 
   it('при редактировании задачи поля области нет и область не отправляется', async () => {

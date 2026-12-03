@@ -21,14 +21,16 @@ describe('WorkspaceForm', () => {
     expect(screen.getByLabelText('Код')).toHaveValue('TEAM1');
     await user.type(screen.getByLabelText('Название'), 'Команда');
     await user.type(screen.getByLabelText('Описание'), 'Продукт');
-    await user.click(screen.getByRole('checkbox', { name: /Manual по умолчанию/ }));
+    const aiExecution = screen.getByRole('checkbox', { name: /Новые задачи по-умолчанию для AI исполнения/ });
+    expect(aiExecution).toBeChecked();
+    await user.click(aiExecution);
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(onSubmit).toHaveBeenCalledWith({
       code: 'TEAM1',
       name: 'Команда',
       description: 'Продукт',
-      manual: true,
+      aiExecution: false,
       isDefault: false,
     });
   });

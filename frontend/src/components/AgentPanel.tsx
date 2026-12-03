@@ -28,7 +28,7 @@ export function AgentPanel({ task }: Props) {
     ? [{ id: modelValue, isDefault: false }, ...models]
     : models;
 
-  if (task.manual) {
+  if (task.aiExecution === false) {
     return null;
   }
 

@@ -56,7 +56,7 @@ export function TaskModal({ taskId, onClose }: Props) {
           title: values.title,
           description: values.description,
           dueDate: values.dueDate,
-          manual: values.manual,
+          aiExecution: values.aiExecution,
           solution: values.solution,
         },
         icon: values.icon,
@@ -113,7 +113,7 @@ export function TaskModal({ taskId, onClose }: Props) {
                 <h2 className="dialog__title">{task.title}</h2>
                 <div className="task-view__controls">
                   <span className="chip">{STATUS_TITLES[task.status]}</span>
-                  <ModeBadge manual={task.manual} />
+                  <ModeBadge aiExecution={task.aiExecution} />
                   <AgentPanel task={task} />
                 </div>
               </div>

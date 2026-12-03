@@ -33,7 +33,7 @@ describe('App', () => {
     expect(button.parentElement?.firstElementChild).toBe(button);
   });
 
-  it('кнопка с картинкой над доской запускает агента для всех задач без Manual', async () => {
+  it('кнопка с картинкой над доской запускает агента для всех задач с AI-исполнением', async () => {
     const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
       init?.method === 'POST'
         ? json({ runs: [], eligible: 1, started: 1, failed: 0, skippedByLimit: 0 })
