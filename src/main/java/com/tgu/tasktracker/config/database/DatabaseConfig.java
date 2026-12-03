@@ -7,9 +7,13 @@ import com.tgu.tasktracker.dao.converter.InstantToLongConverter;
 import com.tgu.tasktracker.dao.converter.LongToInstantConverter;
 import com.tgu.tasktracker.dao.converter.StringToAgentRunStatusConverter;
 import com.tgu.tasktracker.dao.converter.StringToTaskArtifactTypeConverter;
+import com.tgu.tasktracker.dao.converter.StringToTaskCommentAuthorTypeConverter;
+import com.tgu.tasktracker.dao.converter.StringToTaskCommentKindConverter;
 import com.tgu.tasktracker.dao.converter.StringToTaskIconTypeConverter;
 import com.tgu.tasktracker.dao.converter.StringToTaskStatusConverter;
 import com.tgu.tasktracker.dao.converter.TaskArtifactTypeToStringConverter;
+import com.tgu.tasktracker.dao.converter.TaskCommentAuthorTypeToStringConverter;
+import com.tgu.tasktracker.dao.converter.TaskCommentKindToStringConverter;
 import com.tgu.tasktracker.dao.converter.TaskIconTypeToStringConverter;
 import com.tgu.tasktracker.dao.converter.TaskStatusToStringConverter;
 
@@ -34,6 +38,10 @@ public class DatabaseConfig {
                 new StringToAgentRunStatusConverter(),
                 new TaskArtifactTypeToStringConverter(),
                 new StringToTaskArtifactTypeConverter(),
+                new TaskCommentAuthorTypeToStringConverter(),
+                new StringToTaskCommentAuthorTypeConverter(),
+                new TaskCommentKindToStringConverter(),
+                new StringToTaskCommentKindConverter(),
                 new TaskIconTypeToStringConverter(),
                 new StringToTaskIconTypeConverter(),
                 new InstantToLongConverter(),

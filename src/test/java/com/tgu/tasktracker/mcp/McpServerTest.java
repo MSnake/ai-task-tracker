@@ -12,6 +12,7 @@ import com.tgu.tasktracker.config.McpConfig;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskArtifactEntityMapperImpl;
+import com.tgu.tasktracker.mapper.entity.TaskCommentEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskQuestionEntityMapperImpl;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
 import com.tgu.tasktracker.service.ActorType;
@@ -54,7 +55,7 @@ class McpServerTest {
             "org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration",
             "org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration"
     })
-    @Import({McpConfig.class, TaskMcpTools.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class, TaskArtifactEntityMapperImpl.class,
+    @Import({McpConfig.class, TaskMcpTools.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class, TaskCommentEntityMapperImpl.class, TaskArtifactEntityMapperImpl.class,
             TaskResultMapper.class})
     static class TestApplication {
     }

@@ -1,9 +1,11 @@
 package com.tgu.tasktracker.service;
 
+import static com.tgu.tasktracker.TestHelper.COMMENT_ID;
 import static com.tgu.tasktracker.TestHelper.QUESTION_ID;
 import static com.tgu.tasktracker.TestHelper.TASK_ID;
 import static com.tgu.tasktracker.TestHelper.WORKSPACE_ID;
 import static com.tgu.tasktracker.TestHelper.createTestWorkspace;
+import static com.tgu.tasktracker.TestHelper.createTestComment;
 import static com.tgu.tasktracker.TestHelper.createTestQuestion;
 import static com.tgu.tasktracker.TestHelper.createTestTask;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,6 +33,8 @@ import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.dao.model.type.TaskCommentAuthorType;
+import com.tgu.tasktracker.dao.model.type.TaskCommentKind;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.ValidationException;
@@ -39,6 +43,7 @@ import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService.LastRun;
 import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
+import com.tgu.tasktracker.service.entity.TaskCommentEntityService;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
 import com.tgu.tasktracker.service.entity.WorkspaceEntityService;
@@ -87,6 +92,9 @@ class TaskBoardServiceTest {
     @MockitoBean
     private AgentRunEntityService agentRunService;
 
+    @MockitoBean
+    private TaskCommentEntityService commentService;
+
     @BeforeEach
     void setUp() {
         when(taskService.update(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
@@ -95,6 +103,8 @@ class TaskBoardServiceTest {
         when(questionService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(taskService.touch(any())).thenReturn(Mono.empty());
         when(artifactService.findLightByTaskId(any())).thenReturn(Flux.empty());
+        when(commentService.findByTaskId(any())).thenReturn(Flux.empty());
+        when(commentService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(artifactService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(true)));
         when(workspaceService.allocateNumber(WORKSPACE_ID)).thenReturn(Mono.just(7L));
@@ -809,6 +819,73 @@ class TaskBoardServiceTest {
 
             StepVerifier.create(service.getUnansweredQuestions(TASK_ID))
                     .expectNextMatches(q -> q.getAnswer() == null)
+                    .verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Комментарии к задаче")
+    class Comments {
+
+        @Test
+        @DisplayName("Комментарий человека сохраняется как HUMAN/COMMENT и обновляет задачу")
+        void testAddCommentOk() {
+            givenTask(TaskStatus.IN_PROGRESS);
+
+            StepVerifier.create(service.addComment(TASK_ID, "Нужно поправить README"))
+                    .expectNextMatches(c -> c.getAuthorType() == TaskCommentAuthorType.HUMAN
+                            && c.getKind() == TaskCommentKind.COMMENT && TASK_ID.equals(c.getTaskId())
+                            && "Нужно поправить README".equals(c.getText()))
+                    .verifyComplete();
+            verify(taskService).touch(TASK_ID);
+        }
+
+        @Test
+        @DisplayName("Пустой текст, U+FFFD и текст длиннее 10000 символов отклоняются")
+        void testAddInvalidRejected() {
+            givenTask(TaskStatus.IN_PROGRESS);
+
+            StepVerifier.create(service.addComment(TASK_ID, " ")).expectError(ValidationException.class).verify();
+            StepVerifier.create(service.addComment(TASK_ID, "текст �")).expectError(ValidationException.class).verify();
+            StepVerifier.create(service.addComment(TASK_ID, "а".repeat(10_001))).expectError(ValidationException.class).verify();
+            verify(commentService, never()).create(any());
+        }
+
+        @Test
+        @DisplayName("Обычный комментарий удаляется, задача обновляется")
+        void testDeleteCommentOk() {
+            givenTask(TaskStatus.IN_PROGRESS);
+            when(commentService.getByIdAndTaskId(COMMENT_ID, TASK_ID))
+                    .thenReturn(Mono.just(createTestComment(TaskCommentKind.COMMENT)));
+            when(commentService.deleteByIdAndTaskId(COMMENT_ID, TASK_ID)).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.deleteComment(TASK_ID, COMMENT_ID)).verifyComplete();
+            verify(commentService).deleteByIdAndTaskId(COMMENT_ID, TASK_ID);
+            verify(taskService).touch(TASK_ID);
+        }
+
+        @Test
+        @DisplayName("Вердикт AI-Reviewer удалить нельзя")
+        void testDeleteVerdictRejected() {
+            givenTask(TaskStatus.IN_PROGRESS);
+            when(commentService.getByIdAndTaskId(COMMENT_ID, TASK_ID))
+                    .thenReturn(Mono.just(createTestComment(TaskCommentKind.REVIEW_REJECTED)));
+
+            StepVerifier.create(service.deleteComment(TASK_ID, COMMENT_ID))
+                    .expectError(ImpossibleOperationException.class).verify();
+            verify(commentService, never()).deleteByIdAndTaskId(any(), any());
+        }
+
+        @Test
+        @DisplayName("Карточка задачи содержит комментарии в порядке создания")
+        void testGetTaskContainsComments() {
+            givenTask(TaskStatus.IN_PROGRESS);
+            when(questionService.findByTaskId(TASK_ID)).thenReturn(Flux.empty());
+            when(commentService.findByTaskId(TASK_ID)).thenReturn(Flux.just(
+                    createTestComment(TaskCommentKind.COMMENT), createTestComment(TaskCommentKind.REVIEW_OK)));
+
+            StepVerifier.create(service.getTask(TASK_ID))
+                    .expectNextMatches(d -> d.comments().size() == 2 && d.comments().get(1).getKind() == TaskCommentKind.REVIEW_OK)
                     .verifyComplete();
         }
     }

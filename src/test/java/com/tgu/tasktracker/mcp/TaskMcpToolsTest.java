@@ -2,6 +2,7 @@ package com.tgu.tasktracker.mcp;
 
 import static com.tgu.tasktracker.TestHelper.QUESTION_ID;
 import static com.tgu.tasktracker.TestHelper.TASK_ID;
+import static com.tgu.tasktracker.TestHelper.createTestComment;
 import static com.tgu.tasktracker.TestHelper.createTestQuestion;
 import static com.tgu.tasktracker.TestHelper.createTestTask;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,12 +21,14 @@ import com.tgu.tasktracker.dao.model.entity.TaskArtifactEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
+import com.tgu.tasktracker.dao.model.type.TaskCommentKind;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.exception.NotFoundException;
 import com.tgu.tasktracker.exception.ValidationException;
 import com.tgu.tasktracker.mapper.entity.TaskEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskArtifactEntityMapperImpl;
+import com.tgu.tasktracker.mapper.entity.TaskCommentEntityMapperImpl;
 import com.tgu.tasktracker.mapper.entity.TaskQuestionEntityMapperImpl;
 import com.tgu.tasktracker.mapper.function.TaskResultMapper;
 import com.tgu.tasktracker.model.response.TaskQuestionResponseDto;
@@ -46,7 +49,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-@SpringJUnitConfig(classes = {TaskMcpTools.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class, TaskArtifactEntityMapperImpl.class,
+@SpringJUnitConfig(classes = {TaskMcpTools.class, TaskEntityMapperImpl.class, TaskQuestionEntityMapperImpl.class, TaskCommentEntityMapperImpl.class, TaskArtifactEntityMapperImpl.class,
         TaskResultMapper.class})
 @DisplayName("Класс TaskMcpTools")
 class TaskMcpToolsTest {
@@ -110,6 +113,19 @@ class TaskMcpToolsTest {
     @Nested
     @DisplayName("get_task")
     class GetTask {
+
+        @Test
+        @DisplayName("Ответ содержит комментарии задачи в порядке создания")
+        void testGetTaskReturnsComments() {
+            when(boardService.getTask(TASK_ID)).thenReturn(Mono.just(new TaskDetails(createTestTask(TaskStatus.ANALYSE),
+                    List.of(), List.of(), List.of(createTestComment(TaskCommentKind.COMMENT),
+                    createTestComment(TaskCommentKind.REVIEW_REJECTED)))));
+
+            TaskResponseDto dto = tools.getTask(TASK);
+
+            assertEquals(2, dto.getComments().size());
+            assertEquals(TaskCommentKind.REVIEW_REJECTED, dto.getComments().get(1).getKind());
+        }
 
         @Test
         void testOk() {

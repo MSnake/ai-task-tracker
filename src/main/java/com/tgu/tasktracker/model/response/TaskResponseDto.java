@@ -68,6 +68,9 @@ public class TaskResponseDto implements ResponseEntity {
     @Schema(description = "Артефакты выполнения: файлы и ссылки (только в карточке задачи)")
     private List<TaskArtifactResponseDto> artifacts;
 
+    @Schema(description = "Комментарии задачи от старых к новым (только в карточке задачи)")
+    private List<TaskCommentResponseDto> comments;
+
     @Schema(description = "AI исполнение: задачу выполняет AI-агент; false - ручное исполнение, агентам запрещено брать задачу в работу", example = "true")
     private Boolean aiExecution;
 

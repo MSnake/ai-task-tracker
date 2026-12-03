@@ -4,10 +4,13 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.dao.model.entity.TaskCommentEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.entity.WorkspaceEntity;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
+import com.tgu.tasktracker.dao.model.type.TaskCommentAuthorType;
+import com.tgu.tasktracker.dao.model.type.TaskCommentKind;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 
@@ -18,6 +21,7 @@ public final class TestHelper {
 
     public static final UUID TASK_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     public static final UUID QUESTION_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    public static final UUID COMMENT_ID = UUID.fromString("55555555-5555-5555-5555-555555555555");
     public static final UUID RUN_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
     public static final UUID WORKSPACE_ID = UUID.fromString("44444444-4444-4444-4444-444444444444");
     public static final String INSTANCE_ID = "host-a:8080";
@@ -59,6 +63,18 @@ public final class TestHelper {
                 .build();
         workspace.setId(WORKSPACE_ID);
         return workspace;
+    }
+
+    public static TaskCommentEntity createTestComment(TaskCommentKind kind) {
+        TaskCommentEntity comment = TaskCommentEntity.builder()
+                .taskId(TASK_ID)
+                .authorType(kind == TaskCommentKind.COMMENT ? TaskCommentAuthorType.HUMAN : TaskCommentAuthorType.AI_REVIEWER)
+                .kind(kind)
+                .text("Нужно поправить README")
+                .build();
+        comment.setId(COMMENT_ID);
+        comment.setCreateTime(NOW);
+        return comment;
     }
 
     public static TaskQuestionEntity createTestQuestion(String answer) {

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="changelog-1.6-create_table-task_comment" author="tasktracker">
+        <comment>Таблица комментариев к задачам: человека и вердикты AI-Reviewer</comment>
+        <createTable tableName="task_comment" remarks="Комментарии к задачам">
+            <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()" remarks="Идентификатор комментария">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="task_id" type="uuid" remarks="Идентификатор задачи">
+                <constraints nullable="false" foreignKeyName="fk_task_comment_task"
+                             references="task(id)" deleteCascade="true"/>
+            </column>
+            <column name="author_type" type="varchar(16)" remarks="Автор: HUMAN или AI_REVIEWER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="varchar(16)" remarks="Вид: COMMENT, REVIEW_OK или REVIEW_REJECTED">
+                <constraints nullable="false"/>
+            </column>
+            <column name="text" type="text" remarks="Текст комментария">
+                <constraints nullable="false"/>
+            </column>
+            <column name="create_time" type="bigint" defaultValueComputed="${now}" remarks="Время создания (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="create_user" type="varchar(64)" defaultValue="system" remarks="Кто создал запись">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_time" type="bigint" defaultValueComputed="${now}" remarks="Время изменения (epoch ms)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modify_user" type="varchar(64)" defaultValue="system" remarks="Кто изменил запись">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="task_comment" indexName="idx_task_comment_task_id">
+            <column name="task_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="task_comment"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

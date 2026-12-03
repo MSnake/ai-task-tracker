@@ -15,12 +15,15 @@ import java.util.stream.Collectors;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.TaskArtifactEntity;
+import com.tgu.tasktracker.dao.model.entity.TaskCommentEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskQuestionEntity;
 import com.tgu.tasktracker.dao.model.entity.WorkspaceEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskQuestionCount;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
+import com.tgu.tasktracker.dao.model.type.TaskCommentAuthorType;
+import com.tgu.tasktracker.dao.model.type.TaskCommentKind;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -30,6 +33,7 @@ import com.tgu.tasktracker.service.entity.AgentRunEntityService;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService.LastRun;
 import com.tgu.tasktracker.service.entity.TaskEntityService;
 import com.tgu.tasktracker.service.entity.TaskArtifactEntityService;
+import com.tgu.tasktracker.service.entity.TaskCommentEntityService;
 import com.tgu.tasktracker.service.entity.TaskQuestionEntityService;
 import com.tgu.tasktracker.service.entity.WorkspaceEntityService;
 import com.tgu.tasktracker.service.workflow.RetryPolicy;
@@ -63,12 +67,16 @@ public class TaskBoardService {
     private static final Set<TaskStatus> AGENT_STATUSES = EnumSet.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE,
             TaskStatus.IN_PROGRESS, TaskStatus.CHECKING);
 
+    /** Максимальная длина комментария. */
+    private static final int MAX_COMMENT_LENGTH = 10_000;
+
     /** Период опроса БД при ожидании ответа. */
     private static final Duration ANSWER_POLL_INTERVAL = Duration.ofSeconds(2);
 
     private final TaskEntityService taskService;
     private final TaskQuestionEntityService questionService;
     private final TaskArtifactEntityService artifactService;
+    private final TaskCommentEntityService commentService;
     private final WorkspaceEntityService workspaceService;
     private final TaskDirectoryService directoryService;
     private final AgentRunEntityService agentRunService;
@@ -243,8 +251,54 @@ public class TaskBoardService {
      */
     public Mono<TaskDetails> getTask(UUID taskId) {
         return Mono.zip(taskService.getLightById(taskId), questionService.findByTaskId(taskId).collectList(),
-                        artifactService.findLightByTaskId(taskId).collectList())
-                .map(tuple -> new TaskDetails(tuple.getT1(), tuple.getT2(), tuple.getT3()));
+                        artifactService.findLightByTaskId(taskId).collectList(),
+                        commentService.findByTaskId(taskId).collectList())
+                .map(tuple -> new TaskDetails(tuple.getT1(), tuple.getT2(), tuple.getT3(), tuple.getT4()));
+    }
+
+    /**
+     * Комментарии задачи от старых к новым.
+     */
+    public Flux<TaskCommentEntity> listComments(UUID taskId) {
+        return taskService.getLightById(taskId).thenMany(commentService.findByTaskId(taskId));
+    }
+
+    /**
+     * Добавляет комментарий человека; текст не пустой, корректно закодирован и не длиннее {@value #MAX_COMMENT_LENGTH} символов.
+     */
+    @Transactional
+    public Mono<TaskCommentEntity> addComment(UUID taskId, String text) {
+        return Mono.defer(() -> {
+            questionTextValidator.validate(text);
+            if (text.length() > MAX_COMMENT_LENGTH) {
+                return Mono.<TaskCommentEntity>error(new ValidationException("Comment is too long: " + text.length(),
+                        "Комментарий длиннее " + MAX_COMMENT_LENGTH + " символов"));
+            }
+            return taskService.getLightById(taskId).then(commentService.create(TaskCommentEntity.builder()
+                    .taskId(taskId)
+                    .authorType(TaskCommentAuthorType.HUMAN)
+                    .kind(TaskCommentKind.COMMENT)
+                    .text(text.trim())
+                    .build()));
+        }).flatMap(saved -> taskService.touch(taskId).thenReturn(saved))
+                .doOnSuccess(saved -> log.info("К задаче {} добавлен комментарий {}", taskId, saved.getId()))
+                .doOnError(e -> log.error("Не удалось добавить комментарий к задаче {}: {}", taskId, e.getMessage()));
+    }
+
+    /**
+     * Удаляет обычный комментарий; вердикт AI-Reviewer удалить нельзя.
+     */
+    @Transactional
+    public Mono<Void> deleteComment(UUID taskId, UUID commentId) {
+        return taskService.getLightById(taskId)
+                .then(commentService.getByIdAndTaskId(commentId, taskId))
+                .flatMap(comment -> comment.getKind() != TaskCommentKind.COMMENT
+                        ? Mono.<Void>error(new ImpossibleOperationException(
+                        "Review verdict cannot be deleted: " + commentId, "Вердикт AI-Reviewer удалить нельзя"))
+                        : commentService.deleteByIdAndTaskId(commentId, taskId).then(taskService.touch(taskId)))
+                .doOnSuccess(v -> log.info("Удалён комментарий {} задачи {}", commentId, taskId))
+                .doOnError(e -> log.error("Не удалось удалить комментарий {} задачи {}: {}", commentId, taskId,
+                        e.getMessage()));
     }
 
     /**
