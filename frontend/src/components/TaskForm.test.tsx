@@ -35,6 +35,7 @@ describe('TaskForm', () => {
       title: 'Новая задача',
       description: '',
       aiExecution: true,
+      aiCheck: false,
       solution: '',
       dueDate: null,
       icon: { kind: 'keep' },
@@ -87,6 +88,44 @@ describe('TaskForm', () => {
     expect(screen.getByLabelText('Название')).toHaveValue('Старое');
     expect(screen.getByLabelText('Описание')).toHaveValue('Описание');
     expect(screen.getByLabelText('Дедлайн')).toHaveValue('2026-12-05');
+  });
+});
+
+describe('TaskForm: AI-Review', () => {
+  it('по умолчанию снят; отмеченный уходит как aiCheck', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<TaskForm fixedWorkspace={makeWorkspace()} onSubmit={onSubmit} onCancel={() => undefined} />);
+
+    const checkbox = screen.getByLabelText('AI-Review');
+    expect(checkbox).not.toBeChecked();
+    await user.type(screen.getByLabelText('Название'), 'Проверяемая');
+    await user.click(checkbox);
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ aiCheck: true }));
+  });
+
+  it('значение берётся из области', () => {
+    render(<TaskForm fixedWorkspace={makeWorkspace({ aiCheck: true })} onSubmit={() => undefined} onCancel={() => undefined} />);
+
+    expect(screen.getByLabelText('AI-Review')).toBeChecked();
+  });
+
+  it('при снятом «AI исполнение» AI-Review снят и недоступен, aiCheck уходит false', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<TaskForm fixedWorkspace={makeWorkspace()} onSubmit={onSubmit} onCancel={() => undefined} />);
+
+    await user.type(screen.getByLabelText('Название'), 'Ручная');
+    await user.click(screen.getByLabelText('AI-Review'));
+    expect(screen.getByLabelText('AI-Review')).toBeChecked();
+    await user.click(screen.getByLabelText('AI исполнение'));
+
+    expect(screen.getByLabelText('AI-Review')).not.toBeChecked();
+    expect(screen.getByLabelText('AI-Review')).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ aiExecution: false, aiCheck: false }));
   });
 });
 

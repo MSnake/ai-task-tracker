@@ -1086,8 +1086,8 @@ textarea:focus-visible,
 
 .task-view__controls {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
   /* строка идёт до правого края карточки (отступ под кнопку закрытия нужен только заголовку) */
   margin-right: -36px;
@@ -1097,13 +1097,32 @@ textarea:focus-visible,
   background: color-mix(in srgb, var(--blue-soft) 35%, var(--white));
 }
 
-.task-view__controls > .chip,
-.task-view__controls > .mode-badge {
+.task-view__controls-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-view__controls-row > .chip,
+.task-view__controls-row > .mode-badge {
   flex: none;
 }
 
 .task-view__controls .chip + .mode-badge {
   margin-left: 0;
+}
+
+.ai-review-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ai-review-toggle input {
+  accent-color: var(--blue);
 }
 
 .agent-panel {

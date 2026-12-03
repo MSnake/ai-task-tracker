@@ -87,6 +87,7 @@ export function WorkspacesPage({ onBack }: Props) {
                   <th>Название</th>
                   <th>Описание</th>
                   <th>AI исполнение</th>
+                  <th>AI-Review</th>
                   <th>Задач</th>
                   <th aria-label="Действия" />
                 </tr>
@@ -117,6 +118,7 @@ export function WorkspacesPage({ onBack }: Props) {
                     <td>{workspace.name}</td>
                     <td className="muted">{workspace.description || '—'}</td>
                     <td>{workspace.aiExecution === false ? 'нет' : 'да'}</td>
+                    <td>{workspace.aiCheck ? 'да' : 'нет'}</td>
                     <td>{workspace.tasksCount}</td>
                     <td className="runs-table__action">
                       <button

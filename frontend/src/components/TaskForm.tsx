@@ -14,6 +14,7 @@ export interface TaskFormValues {
   title: string;
   description: string;
   aiExecution: boolean;
+  aiCheck: boolean;
   solution: string;
   dueDate: string | null;
   icon: IconChange;
@@ -52,6 +53,9 @@ export function TaskForm({ task, fixedWorkspace, workspaces, busy = false, onSub
   // «AI исполнение» следует значению области, пока пользователь не изменил чекбокс вручную
   const [aiExecutionOverride, setAiExecutionOverride] = useState<boolean | null>(task ? task.aiExecution !== false : null);
   const aiExecution = aiExecutionOverride ?? selectedWorkspace?.aiExecution !== false;
+  // «AI-Review» следует значению области; при ручном исполнении недоступен и всегда выключен
+  const [aiCheckOverride, setAiCheckOverride] = useState<boolean | null>(task ? task.aiCheck === true : null);
+  const aiCheck = aiExecution && (aiCheckOverride ?? selectedWorkspace?.aiCheck === true);
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
   const [dueDate, setDueDate] = useState(dueDateToInput(task?.dueDate));
@@ -131,6 +135,7 @@ export function TaskForm({ task, fixedWorkspace, workspaces, busy = false, onSub
         title: title.trim(),
         description,
         aiExecution,
+        aiCheck,
         solution,
         dueDate: inputToDueDate(dueDate),
         icon,
@@ -217,6 +222,15 @@ export function TaskForm({ task, fixedWorkspace, workspaces, busy = false, onSub
       <label className="check">
         <input type="checkbox" checked={aiExecution} onChange={(event) => setAiExecutionOverride(event.target.checked)} />
         <span>AI исполнение</span>
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={aiCheck}
+          disabled={!aiExecution}
+          onChange={(event) => setAiCheckOverride(event.target.checked)}
+        />
+        <span>AI-Review</span>
       </label>
       <fieldset className="field icon-editor">
         <legend className="field__label">Иконка</legend>

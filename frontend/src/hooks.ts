@@ -247,6 +247,24 @@ export function useAgentModels(agentId: string | undefined) {
 }
 
 /** Выбор агента и модели LLM: пустая модель означает «модель агента по умолчанию». */
+/** Сохраняет галочку «AI-Review» задачи (проверка результата агентом AI-Reviewer). */
+export function useSetAiCheck(task: Task) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (aiCheck: boolean) =>
+      api.updateTask(task.id, {
+        title: task.title,
+        description: task.description ?? '',
+        dueDate: task.dueDate ?? null,
+        aiCheck,
+      }),
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: TASKS_KEY });
+      client.invalidateQueries({ queryKey: taskKey(task.id) });
+    },
+  });
+}
+
 export interface AgentChoice {
   agent: string;
   agentModel: string;

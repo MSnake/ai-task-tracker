@@ -12,6 +12,7 @@ export interface WorkspaceFormValues {
   name: string;
   description: string;
   aiExecution: boolean;
+  aiCheck: boolean;
   isDefault: boolean;
 }
 
@@ -28,6 +29,7 @@ export function WorkspaceForm({ workspace, busy = false, onSubmit, onCancel }: P
   const [name, setName] = useState(workspace?.name ?? '');
   const [description, setDescription] = useState(workspace?.description ?? '');
   const [aiExecution, setAiExecution] = useState(workspace?.aiExecution ?? true);
+  const [aiCheck, setAiCheck] = useState(workspace?.aiCheck ?? false);
   const [isDefault, setIsDefault] = useState(workspace?.isDefault ?? false);
   const [codeError, setCodeError] = useState('');
   const [nameError, setNameError] = useState('');
@@ -47,6 +49,7 @@ export function WorkspaceForm({ workspace, busy = false, onSubmit, onCancel }: P
       name: name.trim(),
       description,
       aiExecution,
+      aiCheck,
       isDefault,
     });
   };
@@ -100,6 +103,10 @@ export function WorkspaceForm({ workspace, busy = false, onSubmit, onCancel }: P
       <label className="check">
         <input type="checkbox" checked={aiExecution} onChange={(event) => setAiExecution(event.target.checked)} />
         <span>Новые задачи по-умолчанию для AI исполнения</span>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={aiCheck} onChange={(event) => setAiCheck(event.target.checked)} />
+        <span>Новые задачи по-умолчанию с AI-Review</span>
       </label>
       <label className="check">
         <input

@@ -29,6 +29,10 @@ export interface Task {
   questionsCount?: number | null;
   /** AI исполнение: false - ручное исполнение, агенты задачу не берут. */
   aiExecution?: boolean | null;
+  /** AI-Review: результат проверяет AI-Reviewer; false - проверяет человек (Manual Check). */
+  aiCheck?: boolean | null;
+  /** Последний комментарий задачи - замечания AI-Reviewer. */
+  reviewRejected?: boolean | null;
   agent?: string | null;
   agentModel?: string | null;
   unansweredQuestionsCount?: number | null;
@@ -43,6 +47,7 @@ export interface TaskInput {
   title: string;
   workspaceId?: string;
   aiExecution?: boolean;
+  aiCheck?: boolean;
   agent?: string;
   agentModel?: string;
   solution?: string;
@@ -67,6 +72,7 @@ export interface Workspace {
   description?: string | null;
   owner?: string | null;
   aiExecution: boolean;
+  aiCheck: boolean;
   isDefault: boolean;
   tasksCount: number;
   createTime: string;
@@ -80,6 +86,7 @@ export interface WorkspaceInput {
   description?: string;
   owner?: string;
   aiExecution?: boolean;
+  aiCheck?: boolean;
   isDefault?: boolean;
 }
 
@@ -106,6 +113,9 @@ export interface AgentInfo {
 
 export type AgentRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'STOPPED';
 
+/** Тип запуска: исполнение задачи или проверка AI-Reviewer. */
+export type AgentRunKind = 'WORK' | 'REVIEW';
+
 /** Запуск агента: результат запуска и строка списка запусков. */
 export interface AgentRun {
   id: string;
@@ -131,6 +141,10 @@ export interface AgentRun {
   attempt?: number | null;
   /** Лимит попыток из политики WORKFLOW.md (текущее значение). */
   maxAttempts?: number | null;
+  /** Тип запуска. */
+  kind?: AgentRunKind | null;
+  /** Вердикт проверки (только REVIEW): true - замечаний нет, false - есть замечания. */
+  reviewApproved?: boolean | null;
 }
 
 /** Итог пакетного запуска агентов по задачам области или всех областей. */

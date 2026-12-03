@@ -34,6 +34,7 @@ export function CreateTaskModal({ workspace, onClose }: Props) {
           description: values.description,
           dueDate: values.dueDate,
           aiExecution: values.aiExecution,
+          aiCheck: values.aiCheck,
           workspaceId: values.workspaceId,
           solution: values.solution,
         },

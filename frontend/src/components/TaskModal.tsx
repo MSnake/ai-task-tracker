@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useSaveTask, useTask, useTaskActions } from '../hooks';
 import { formatDateTime, formatDueDate } from '../utils/format';
 import { AgentPanel } from './AgentPanel';
+import { AiReviewToggle } from './AiReviewToggle';
 import { ArtifactList } from './ArtifactList';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Markdown } from './Markdown';
@@ -57,6 +58,7 @@ export function TaskModal({ taskId, onClose }: Props) {
           description: values.description,
           dueDate: values.dueDate,
           aiExecution: values.aiExecution,
+          aiCheck: values.aiCheck,
           solution: values.solution,
         },
         icon: values.icon,
@@ -112,9 +114,12 @@ export function TaskModal({ taskId, onClose }: Props) {
                 {task.key && <div className="task-view__key">{task.key}</div>}
                 <h2 className="dialog__title">{task.title}</h2>
                 <div className="task-view__controls">
-                  <span className="chip">{STATUS_TITLES[task.status]}</span>
-                  <ModeBadge aiExecution={task.aiExecution} />
-                  <AgentPanel task={task} />
+                  <div className="task-view__controls-row">
+                    <span className="chip">{STATUS_TITLES[task.status]}</span>
+                    <ModeBadge aiExecution={task.aiExecution} />
+                    <AgentPanel task={task} />
+                  </div>
+                  {task.aiExecution !== false && <AiReviewToggle task={task} />}
                 </div>
               </div>
             </header>

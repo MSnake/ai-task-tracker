@@ -31,8 +31,22 @@ describe('WorkspaceForm', () => {
       name: 'Команда',
       description: 'Продукт',
       aiExecution: false,
+      aiCheck: false,
       isDefault: false,
     });
+  });
+
+  it('«Новые задачи по-умолчанию с AI-Review» по умолчанию снято и уходит как aiCheck', async () => {
+    const { onSubmit, user } = setup();
+
+    const checkbox = screen.getByRole('checkbox', { name: /Новые задачи по-умолчанию с AI-Review/ });
+    expect(checkbox).not.toBeChecked();
+    await user.type(screen.getByLabelText('Код'), 'team');
+    await user.type(screen.getByLabelText('Название'), 'Команда');
+    await user.click(checkbox);
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ aiCheck: true, aiExecution: true }));
   });
 
   it.each(['1ABC', 'ABC-1', 'КОМАНДА'])('код «%s» отклоняется до отправки', async (code) => {

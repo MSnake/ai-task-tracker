@@ -50,7 +50,8 @@ describe('WorkspacesPage', () => {
     expect(within(row).getByText('8')).toBeInTheDocument();
     expect(within(row).getByText('★')).toBeInTheDocument();
     const manualRow = screen.getByText('Команда CVSI').closest('tr') as HTMLElement;
-    expect(within(manualRow).getByText('нет')).toBeInTheDocument();
+    expect(within(manualRow).getAllByText('нет')).toHaveLength(2);
+    expect(screen.getByRole('columnheader', { name: 'AI-Review' })).toBeInTheDocument();
     expect(within(row).getByText('да')).toBeInTheDocument();
   });
 
@@ -73,7 +74,7 @@ describe('WorkspacesPage', () => {
     await waitFor(() => expect(bodyOf(fetchMock, 'POST')).toBeDefined());
     expect(bodyOf(fetchMock, 'POST')).toEqual({
       url: '/api/v1/workspace',
-      body: { code: 'NEW1', name: 'Новая', description: '', aiExecution: true, isDefault: false },
+      body: { code: 'NEW1', name: 'Новая', description: '', aiExecution: true, aiCheck: false, isDefault: false },
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });

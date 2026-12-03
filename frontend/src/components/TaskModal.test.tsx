@@ -92,6 +92,26 @@ describe('TaskModal', () => {
     });
   });
 
+  it('чекбокс AI-Review сохраняется сразу', async () => {
+    const fetchMock = renderModal(makeTask({ questions: [], artifacts: [] }));
+
+    const checkbox = await screen.findByRole('checkbox', { name: 'AI-Review' });
+    expect(checkbox).not.toBeChecked();
+    await userEvent.click(checkbox);
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ aiCheck: true });
+    });
+  });
+
+  it('у задачи с ручным исполнением чекбокса AI-Review нет', async () => {
+    renderModal(makeTask({ aiExecution: false, questions: [], artifacts: [] }));
+    await screen.findByRole('img', { name: 'Ручное исполнение' });
+
+    expect(screen.queryByRole('checkbox', { name: 'AI-Review' })).not.toBeInTheDocument();
+  });
+
   it('показывает сохранённого в задаче агента', async () => {
     renderModal(makeTask({ agent: 'codex', questions: [], artifacts: [] }));
 
