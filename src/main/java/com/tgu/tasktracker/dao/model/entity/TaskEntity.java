@@ -59,9 +59,9 @@ public class TaskEntity extends BaseEntity {
     @Column("solution")
     private String solution;
 
-    /** Поле БД - manual. Метка Manual: агентам запрещено брать задачу в работу. */
-    @Column("manual")
-    private Boolean manual;
+    /** Поле БД - ai_execution. AI исполнение: задачу выполняет AI-агент; false - ручное исполнение, агентам запрещено брать задачу в работу. */
+    @Column("ai_execution")
+    private Boolean aiExecution;
 
     /** Поле БД - agent. Идентификатор агента исполнения; пусто - агент по умолчанию. */
     @Column("agent")
@@ -83,7 +83,7 @@ public class TaskEntity extends BaseEntity {
     @Column("number")
     private Long number;
 
-    /** Поле БД - created_by_agent. Задача создана агентом через MCP: только у таких задач агент может менять Manual. */
+    /** Поле БД - created_by_agent. Задача создана агентом через MCP: только у таких задач агент может менять исполнение. */
     @Column("created_by_agent")
     private Boolean createdByAgent;
 

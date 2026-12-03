@@ -80,7 +80,7 @@ public class TaskBoardService {
     private final IconValidator iconValidator;
 
     /**
-     * Создаёт задачу в рабочей области {@code task.workspaceId}: выдаёт номер, при незаданном Manual берёт значение
+     * Создаёт задачу в рабочей области {@code task.workspaceId}: выдаёт номер, при незаданном aiExecution берёт значение
      * области; статус по умолчанию — {@link TaskStatus#BACKLOG}, иконка — по умолчанию. {@code actor} определяет
      * признак «создана агентом».
      */
@@ -96,11 +96,11 @@ public class TaskBoardService {
         }).flatMap(workspace -> workspaceService.allocateNumber(workspace.getId()).map(number -> {
             task.setId(null);
             task.setStatus(Objects.isNull(task.getStatus()) ? TaskStatus.BACKLOG : task.getStatus());
-            task.setManual(Objects.isNull(task.getManual()) ? Boolean.TRUE.equals(workspace.getManual()) : task.getManual());
+            task.setAiExecution(Objects.isNull(task.getAiExecution()) ? !Boolean.FALSE.equals(workspace.getAiExecution()) : task.getAiExecution());
             task.setNumber(number);
             task.setWorkspaceCode(workspace.getCode());
             task.setCreatedByAgent(actor == ActorType.AGENT);
-            clearAgentIfManual(task);
+            normalizeExecution(task);
             resetIconFields(task);
             return task;
         })).flatMap(taskService::create)
@@ -137,7 +137,7 @@ public class TaskBoardService {
     }
 
     /**
-     * Задачи, которые можно отдать агенту: не Manual, в статусах {@code BACKLOG}, {@code ANALYSE}, {@code IN_PROGRESS},
+     * Задачи, которые можно отдать агенту: с AI-исполнением, в статусах {@code BACKLOG}, {@code ANALYSE}, {@code IN_PROGRESS},
      * {@code CHECKING}; по порядку создания. При непустом коде — только из этой рабочей области (неизвестный код —
      * {@link NotFoundException}).
      */
@@ -146,13 +146,13 @@ public class TaskBoardService {
                 ? workspaceService.getByCode(workspaceCode).map(workspace -> Optional.of(workspace.getId()))
                 : Mono.just(Optional.<UUID>empty());
         return workspaceFilter.flatMapMany(workspaceId -> taskService.findAllLight(null)
-                .filter(task -> !Boolean.TRUE.equals(task.getManual()))
+                .filter(task -> !Boolean.FALSE.equals(task.getAiExecution()))
                 .filter(task -> AGENT_STATUSES.contains(task.getStatus()))
                 .filter(task -> workspaceId.isEmpty() || workspaceId.get().equals(task.getWorkspaceId())));
     }
 
     /**
-     * Кандидаты диспетчера: не Manual, статус из списка активных. Задача без запусков или изменённая после завершения
+     * Кандидаты диспетчера: с AI-исполнением, статус из списка активных. Задача без запусков или изменённая после завершения
      * последнего запуска — обычный кандидат (попытка 1). Иначе — повтор (попытка + 1), если последний запуск
      * {@code FAILED}, лимит попыток не исчерпан и пауза после сбоя прошла. Порядок: срок, затем время создания.
      *
@@ -164,7 +164,7 @@ public class TaskBoardService {
     public Flux<DispatchCandidate> listDispatchCandidates(Set<TaskStatus> statuses, Map<UUID, LastRun> lastRuns,
                                                           RetryPolicy retry, Instant now) {
         return taskService.findAllLight(null)
-                .filter(task -> !Boolean.TRUE.equals(task.getManual()))
+                .filter(task -> !Boolean.FALSE.equals(task.getAiExecution()))
                 .filter(task -> statuses.contains(task.getStatus()))
                 .sort(Comparator.comparing(TaskEntity::getDueDate, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(TaskEntity::getCreateTime, Comparator.nullsLast(Comparator.naturalOrder())))
@@ -204,36 +204,36 @@ public class TaskBoardService {
     }
 
     /**
-     * Агент меняет метку Manual только у задач, которые создал сам; у остальных — {@link ImpossibleOperationException}.
+     * Агент меняет исполнение только у задач, которые создал сам; у остальных — {@link ImpossibleOperationException}.
      */
     @Transactional
-    public Mono<TaskEntity> changeManualByAgent(UUID taskId, boolean manual) {
+    public Mono<TaskEntity> changeAiExecutionByAgent(UUID taskId, boolean aiExecution) {
         return taskService.getById(taskId).flatMap(task -> {
             if (!Boolean.TRUE.equals(task.getCreatedByAgent())) {
                 return Mono.<TaskEntity>error(new ImpossibleOperationException(
-                        "Agents may change Manual only on tasks they created: " + taskId,
-                        "Агент может менять метку Manual только у созданных им задач"));
+                        "Agents may change ai_execution only on tasks they created: " + taskId,
+                        "Агент может менять исполнение только у созданных им задач"));
             }
-            task.setManual(manual);
-            clearAgentIfManual(task);
+            task.setAiExecution(aiExecution);
+            normalizeExecution(task);
             return taskService.update(task);
-        }).doOnSuccess(saved -> log.info("Агент изменил Manual задачи {} на {}", taskId, manual))
-                .doOnError(e -> log.error("Агент не смог изменить Manual задачи {}: {}", taskId, e.getMessage()));
+        }).doOnSuccess(saved -> log.info("Агент изменил исполнение задачи {}: aiExecution {}", taskId, aiExecution))
+                .doOnError(e -> log.error("Агент не смог изменить исполнение задачи {}: {}", taskId, e.getMessage()));
     }
 
     /**
-     * Изменение задачи агентом (MCP {@code update_task}). Без {@code manual} Manual-задачу менять нельзя; с {@code manual}
-     * сначала меняется метка (только у созданных агентом задач), затем — переданные поля, если метка снята.
+     * Изменение задачи агентом (MCP {@code update_task}). Без {@code aiExecution} задачу с ручным исполнением менять нельзя; с {@code aiExecution}
+     * сначала меняется исполнение (только у созданных агентом задач), затем — переданные поля, если метка снята.
      */
     @Transactional
-    public Mono<TaskEntity> updateTaskByAgent(UUID taskId, String title, String description, Instant dueDate, Boolean manual) {
+    public Mono<TaskEntity> updateTaskByAgent(UUID taskId, String title, String description, Instant dueDate, Boolean aiExecution) {
         Mono<TaskEntity> patch = Mono.defer(() -> getTaskForAgent(taskId)
                 .then(Mono.defer(() -> patchTask(taskId, title, description, dueDate))));
-        if (Objects.isNull(manual)) {
+        if (Objects.isNull(aiExecution)) {
             return patch;
         }
         boolean hasFields = Objects.nonNull(title) || Objects.nonNull(description) || Objects.nonNull(dueDate);
-        Mono<TaskEntity> changed = changeManualByAgent(taskId, manual);
+        Mono<TaskEntity> changed = changeAiExecutionByAgent(taskId, aiExecution);
         return hasFields ? changed.then(patch) : changed;
     }
 
@@ -256,7 +256,7 @@ public class TaskBoardService {
             if (Objects.nonNull(source.getAgentModel()) && source.getAgentModel().isBlank()) {
                 target.setAgentModel(null);
             }
-            clearAgentIfManual(target);
+            normalizeExecution(target);
             taskValidator.validate(target);
             return taskService.update(target);
         }).doOnSuccess(saved -> log.info("Обновлена задача {}", taskId))
@@ -264,10 +264,10 @@ public class TaskBoardService {
     }
 
     /**
-     * У задач с меткой Manual агента нет: при создании или переводе в Manual выбор агента и его модели сбрасывается.
+     * У задач с ручным исполнением агента нет: при создании или переводе на ручное исполнение выбор агента и его модели сбрасывается.
      */
-    private void clearAgentIfManual(TaskEntity task) {
-        if (Boolean.TRUE.equals(task.getManual())) {
+    private void normalizeExecution(TaskEntity task) {
+        if (Boolean.FALSE.equals(task.getAiExecution())) {
             task.setAgent(null);
             task.setAgentModel(null);
         }
@@ -570,12 +570,12 @@ public class TaskBoardService {
     }
 
     /**
-     * Задача для работы агента: если задача помечена Manual, агентам её брать в работу запрещено.
+     * Задача для работы агента: если у задачи ручное исполнение, агентам её брать в работу запрещено.
      */
     public Mono<TaskEntity> getTaskForAgent(UUID taskId) {
-        return taskService.getLightById(taskId).flatMap(task -> Boolean.TRUE.equals(task.getManual())
-                ? Mono.<TaskEntity>error(new ImpossibleOperationException("Task " + taskId + " is marked Manual: "
-                + "agents must not work on it", "Задача помечена как Manual: агентам запрещено брать её в работу"))
+        return taskService.getLightById(taskId).flatMap(task -> Boolean.FALSE.equals(task.getAiExecution())
+                ? Mono.<TaskEntity>error(new ImpossibleOperationException("Task " + taskId + " has manual execution: "
+                + "agents must not work on it", "У задачи ручное исполнение: агентам запрещено брать её в работу"))
                 : Mono.just(task));
     }
 

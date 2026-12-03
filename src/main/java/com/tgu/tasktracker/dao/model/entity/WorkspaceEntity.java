@@ -37,9 +37,9 @@ public class WorkspaceEntity extends BaseEntity {
     @Column("owner")
     private String owner;
 
-    /** Поле БД - manual. Значение Manual по умолчанию для новых задач области. */
-    @Column("manual")
-    private Boolean manual;
+    /** Поле БД - ai_execution. Значение «AI исполнение» по умолчанию для новых задач области. */
+    @Column("ai_execution")
+    private Boolean aiExecution;
 
     /** Поле БД - is_default. Область по умолчанию (ровно одна). */
     @Column("is_default")

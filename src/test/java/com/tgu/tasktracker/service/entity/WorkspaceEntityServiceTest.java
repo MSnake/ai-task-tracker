@@ -38,7 +38,7 @@ class WorkspaceEntityServiceTest {
     private final WorkspaceEntityService service = new WorkspaceEntityService(repository, new WorkspaceValidator());
 
     private WorkspaceEntity stored(boolean isDefault) {
-        return WorkspaceEntity.builder().id(ID).code("TEAM").name("Команда").manual(false).isDefault(isDefault)
+        return WorkspaceEntity.builder().id(ID).code("TEAM").name("Команда").aiExecution(true).isDefault(isDefault)
                 .nextNumber(5L).build();
     }
 
@@ -64,7 +64,7 @@ class WorkspaceEntityServiceTest {
                         assertEquals("TEAM", saved.getCode());
                         assertEquals(1L, saved.getNextNumber());
                         assertFalse(saved.getIsDefault());
-                        assertFalse(saved.getManual());
+                        assertTrue(saved.getAiExecution());
                     })
                     .verifyComplete();
         }
@@ -108,7 +108,7 @@ class WorkspaceEntityServiceTest {
             when(repository.findWithTaskCountById(ID)).thenReturn(Mono.just(stored(true)));
             echoSave();
             WorkspaceEntity source = WorkspaceEntity.builder().code("OTHER").name("Новое").description("Описание")
-                    .manual(true).owner("owner").nextNumber(1L).build();
+                    .aiExecution(true).owner("owner").nextNumber(1L).build();
 
             StepVerifier.create(service.updateWorkspace(ID, source))
                     .assertNext(saved -> {
@@ -116,7 +116,7 @@ class WorkspaceEntityServiceTest {
                         assertEquals(5L, saved.getNextNumber());
                         assertEquals("Новое", saved.getName());
                         assertEquals("Описание", saved.getDescription());
-                        assertTrue(saved.getManual());
+                        assertTrue(saved.getAiExecution());
                     })
                     .verifyComplete();
         }

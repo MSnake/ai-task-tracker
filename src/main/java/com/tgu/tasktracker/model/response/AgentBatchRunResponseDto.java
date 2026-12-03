@@ -23,7 +23,7 @@ public class AgentBatchRunResponseDto implements ResponseEntity {
     @Schema(description = "Запущенные агенты (по одному на задачу)")
     private List<AgentRunResponseDto> runs;
 
-    @Schema(description = "Сколько задач подошло для запуска (не Manual, подходящий статус, без активного запуска)", example = "8")
+    @Schema(description = "Сколько задач подошло для запуска (с AI-исполнением, подходящий статус, без активного запуска)", example = "8")
     private int eligible;
 
     @Schema(description = "Сколько агентов запущено", example = "3")

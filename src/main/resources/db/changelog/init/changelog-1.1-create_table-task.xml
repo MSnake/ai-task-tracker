@@ -25,8 +25,8 @@
             <column name="icon_emoji" type="varchar(32)" remarks="Эмодзи-иконка (для типа EMOJI)"/>
             <column name="icon_content_type" type="varchar(64)" remarks="Тип содержимого картинки-иконки"/>
             <column name="icon_data" type="bytea" remarks="Содержимое картинки-иконки"/>
-            <column name="manual" type="boolean" defaultValueBoolean="false"
-                    remarks="Метка Manual: агентам запрещено брать задачу в работу">
+            <column name="ai_execution" type="boolean" defaultValueBoolean="true"
+                    remarks="AI исполнение: задачу выполняет AI-агент; false - ручное исполнение, агентам запрещено брать задачу в работу">
                 <constraints nullable="false"/>
             </column>
             <column name="agent" type="varchar(32)"
@@ -54,7 +54,7 @@
                 <constraints nullable="false"/>
             </column>
             <column name="created_by_agent" type="boolean" defaultValueBoolean="false"
-                    remarks="Задача создана ИИ-агентом через MCP: только у таких задач агент может менять Manual">
+                    remarks="Задача создана ИИ-агентом через MCP: только у таких задач агент может менять ai_execution">
                 <constraints nullable="false"/>
             </column>
         </createTable>

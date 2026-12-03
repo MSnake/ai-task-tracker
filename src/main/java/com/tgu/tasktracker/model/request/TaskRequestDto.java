@@ -35,9 +35,9 @@ public class TaskRequestDto implements RequestEntity {
             requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String solution;
 
-    @Schema(description = "Метка Manual: агентам запрещено брать задачу в работу; при создании, если не указана, берётся Manual рабочей области, при редактировании не меняется, если не указана",
-            example = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-    private Boolean manual;
+    @Schema(description = "AI исполнение (false - ручное исполнение, агентам запрещено брать задачу в работу); при создании, если не указано, берётся значение рабочей области, при редактировании не меняется, если не указана",
+            example = "true", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private Boolean aiExecution;
 
     @Schema(description = "Идентификатор агента исполнения; при редактировании не меняется, если не указан",
             example = "pi", requiredMode = Schema.RequiredMode.NOT_REQUIRED, maxLength = 32)

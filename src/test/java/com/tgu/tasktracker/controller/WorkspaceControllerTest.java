@@ -50,7 +50,7 @@ class WorkspaceControllerTest {
 
     private WorkspaceEntity workspace() {
         return WorkspaceEntity.builder().id(ID).code("TEAM").name("Команда разработки").description("Основной продукт")
-                .manual(true).isDefault(false).nextNumber(9L).tasksCount(8L)
+                .aiExecution(true).isDefault(false).nextNumber(9L).tasksCount(8L)
                 .createTime(Instant.parse("2026-11-27T10:00:00Z")).lastModifyTime(Instant.parse("2026-11-27T10:00:00Z")).build();
     }
 
@@ -69,7 +69,7 @@ class WorkspaceControllerTest {
                     .jsonPath("$.id").isEqualTo(ID.toString())
                     .jsonPath("$.code").isEqualTo("TEAM")
                     .jsonPath("$.isDefault").isEqualTo(false)
-                    .jsonPath("$.manual").isEqualTo(true)
+                    .jsonPath("$.aiExecution").isEqualTo(true)
                     .jsonPath("$.tasksCount").isEqualTo(8)
                     .jsonPath("$.nextNumber").doesNotExist();
         }

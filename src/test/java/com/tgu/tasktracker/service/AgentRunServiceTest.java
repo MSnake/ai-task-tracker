@@ -258,7 +258,7 @@ class AgentRunServiceTest {
         private TaskEntity task(TaskStatus status, boolean manual) {
             TaskEntity task = createTestTask(status);
             task.setId(UUID.randomUUID());
-            task.setManual(manual);
+            task.setAiExecution(!manual);
             return task;
         }
 
@@ -307,7 +307,7 @@ class AgentRunServiceTest {
             StepVerifier.create(service.reconcile()).expectNext(1).verifyComplete();
 
             verify(runService).finishIfActive(run.getId(), AgentRunStatus.STOPPED, null,
-                    "у задачи появилась метка Manual");
+                    "у задачи включено ручное исполнение");
         }
 
         @Test

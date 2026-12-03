@@ -69,7 +69,7 @@ public class WorkspaceEntityService extends BaseEntityService<WorkspaceEntity, U
             workspace.setId(null);
             workspace.setNextNumber(1L);
             workspace.setIsDefault(false);
-            workspace.setManual(Boolean.TRUE.equals(workspace.getManual()));
+            workspace.setAiExecution(!Boolean.FALSE.equals(workspace.getAiExecution()));
             return repository.existsByCode(workspace.getCode());
         }).flatMap(exists -> exists
                 ? Mono.<WorkspaceEntity>error(duplicate(workspace.getCode()))
@@ -80,7 +80,7 @@ public class WorkspaceEntityService extends BaseEntityService<WorkspaceEntity, U
     }
 
     /**
-     * Меняет название, описание, владельца и Manual по умолчанию (код и счётчик не меняются). Установка
+     * Меняет название, описание, владельца и «AI исполнение» по умолчанию (код и счётчик не меняются). Установка
      * {@code isDefault = true} переключает область по умолчанию; снять флаг у текущей области по умолчанию нельзя.
      */
     @Transactional
@@ -95,8 +95,8 @@ public class WorkspaceEntityService extends BaseEntityService<WorkspaceEntity, U
             if (Objects.nonNull(source.getOwner())) {
                 target.setOwner(source.getOwner());
             }
-            if (Objects.nonNull(source.getManual())) {
-                target.setManual(source.getManual());
+            if (Objects.nonNull(source.getAiExecution())) {
+                target.setAiExecution(source.getAiExecution());
             }
             validator.validate(target);
             boolean wasDefault = Boolean.TRUE.equals(target.getIsDefault());

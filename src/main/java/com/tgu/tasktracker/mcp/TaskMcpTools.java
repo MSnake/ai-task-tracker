@@ -45,7 +45,7 @@ public class TaskMcpTools {
             + "(3) call wait_for_answer repeatedly until it returns answered=true - the human may answer either in the "
             + "task on the board or in the console (then call record_answer with the answer); "
             + "(4) when answered, move the task back to your working status with move_task and continue. "
-            + "Tasks marked Manual must not be taken by agents.";
+            + "Tasks with manual execution (aiExecution=false) must not be taken by agents.";
 
     private static final int DEFAULT_WAIT_SECONDS = 30;
     private static final int MAX_WAIT_SECONDS = 50;
@@ -86,37 +86,37 @@ public class TaskMcpTools {
     }
 
     @Tool(name = "create_task", description = "Create a task in BACKLOG in the workspace with the given code (e.g. TEAM); "
-            + "the task gets a key like TEAM-7. If manual is omitted, the workspace default is used (a Manual task cannot be "
-            + "worked on by agents, but you may change manual of tasks you created with update_task). "
+            + "the task gets a key like TEAM-7. If aiExecution is omitted, the workspace default is used (a task with manual execution, aiExecution=false, cannot be "
+            + "worked on by agents, but you may change aiExecution of tasks you created with update_task). "
             + "dueDate is optional: yyyy-MM-dd or ISO-8601 instant.")
     public TaskResponseDto createTask(
             @ToolParam(description = "Workspace code, e.g. TEAM") String workspaceCode,
             @ToolParam(description = "Task title, up to 200 characters") String title,
             @ToolParam(description = "What has to be done", required = false) String description,
             @ToolParam(description = "Optional deadline, yyyy-MM-dd", required = false) String dueDate,
-            @ToolParam(description = "Optional Manual flag; default is the workspace setting", required = false) Boolean manual) {
+            @ToolParam(description = "Optional AI execution flag (false = manual execution); default is the workspace setting", required = false) Boolean aiExecution) {
         TaskEntity task = TaskEntity.builder()
-                .title(title).description(description).dueDate(ParseUtils.parseDueDate(dueDate)).manual(manual).build();
+                .title(title).description(description).dueDate(ParseUtils.parseDueDate(dueDate)).aiExecution(aiExecution).build();
         return await(boardService.createTaskInWorkspace(workspaceCode, task, ActorType.AGENT).map(taskMapper::entityToResponseDto));
     }
 
-    @Tool(name = "update_task", description = "Update title, description or deadline of a task (not allowed for Manual tasks). "
-            + "Only provided parameters are changed. The manual flag can be changed only on tasks created by an agent "
+    @Tool(name = "update_task", description = "Update title, description or deadline of a task (not allowed for tasks with manual execution). "
+            + "Only provided parameters are changed. The aiExecution flag can be changed only on tasks created by an agent "
             + "(create_task); on other tasks it fails.")
     public TaskResponseDto updateTask(
             @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "New title", required = false) String title,
             @ToolParam(description = "New description", required = false) String description,
             @ToolParam(description = "New deadline, yyyy-MM-dd", required = false) String dueDate,
-            @ToolParam(description = "New Manual flag (only for tasks created by an agent)", required = false) Boolean manual) {
+            @ToolParam(description = "New AI execution flag (only for tasks created by an agent)", required = false) Boolean aiExecution) {
         UUID id = resolveId(taskId);
-        return await(boardService.updateTaskByAgent(id, title, description, ParseUtils.parseDueDate(dueDate), manual)
+        return await(boardService.updateTaskByAgent(id, title, description, ParseUtils.parseDueDate(dueDate), aiExecution)
                 .map(taskMapper::entityToResponseDto));
     }
 
     @Tool(name = "set_solution", description = "Write the solution (result) of a task as Markdown text; it is shown "
             + "in the task card section 'Solution'. Replaces the previous text; empty text clears it. "
-            + "Not allowed for Manual tasks.")
+            + "Not allowed for tasks with manual execution.")
     public TaskResponseDto setSolution(
             @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Solution text in Markdown") String markdown) {
@@ -126,7 +126,7 @@ public class TaskMcpTools {
     }
 
     @Tool(name = "add_link", description = "Attach a link to a web resource (http/https) to the task as an artifact. "
-            + "Not allowed for Manual tasks.")
+            + "Not allowed for tasks with manual execution.")
     public TaskArtifactResponseDto addLink(
             @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Absolute http or https URL") String url,
@@ -139,7 +139,7 @@ public class TaskMcpTools {
     @Tool(name = "add_artifact", description = "Attach a file (document or image) to the task as an artifact. "
             + "Allowed extensions: txt, md, json, csv, xml, yaml, pdf, doc(x), xls(x), ppt(x), zip, jpg, png, gif, "
             + "webp, svg and similar; up to 10 MB. Pass text files with encoding 'text' (default) and binary "
-            + "files as base64. Not allowed for Manual tasks.")
+            + "files as base64. Not allowed for tasks with manual execution.")
     public TaskArtifactResponseDto addArtifact(
             @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "File name with extension, e.g. report.md") String fileName,
@@ -154,7 +154,7 @@ public class TaskMcpTools {
 
     @Tool(name = "move_task", description = "Move a task to a status: BACKLOG, ANALYSE, IN_PROGRESS, CHECKING, REVISION. "
             + "Agents can NOT move a task to DONE (the call fails): only a human does that, move the finished task to CHECKING. "
-            + "Skipping stages is allowed. Do not move Manual tasks. ask_question moves the task to REVISION by itself.")
+            + "Skipping stages is allowed. Do not move tasks with manual execution. ask_question moves the task to REVISION by itself.")
     public TaskResponseDto moveTask(
             @ToolParam(description = "Task UUID or key like TEAM-1") String taskId,
             @ToolParam(description = "Target status") String status) {

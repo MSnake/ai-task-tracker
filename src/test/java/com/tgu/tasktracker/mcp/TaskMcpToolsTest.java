@@ -176,7 +176,7 @@ class TaskMcpToolsTest {
             ArgumentCaptor<TaskEntity> captor = ArgumentCaptor.forClass(TaskEntity.class);
             verify(boardService).createTaskInWorkspace(eq("TEAM"), captor.capture(), eq(ActorType.AGENT));
             assertEquals("Заголовок", captor.getValue().getTitle());
-            assertNull(captor.getValue().getManual());
+            assertNull(captor.getValue().getAiExecution());
             assertEquals(Instant.parse("2026-11-01T00:00:00Z"), captor.getValue().getDueDate());
         }
 
@@ -191,7 +191,7 @@ class TaskMcpToolsTest {
             ArgumentCaptor<TaskEntity> captor = ArgumentCaptor.forClass(TaskEntity.class);
             verify(boardService).createTaskInWorkspace(eq("TEAM"), captor.capture(), eq(ActorType.AGENT));
             assertNull(captor.getValue().getDueDate());
-            assertEquals(Boolean.TRUE, captor.getValue().getManual());
+            assertEquals(Boolean.TRUE, captor.getValue().getAiExecution());
         }
 
         @Test

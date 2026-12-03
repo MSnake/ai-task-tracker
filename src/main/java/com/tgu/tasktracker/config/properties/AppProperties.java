@@ -120,7 +120,7 @@ public class AppProperties {
          * {{task.id}} - UUID, {{task.title}}, {{task.description}}, {{guidePath}} - путь руководства.
          */
         private String taskPrompt = "Работай над задачей {{task.key}} (UUID {{task.id}}) в трекере задач через MCP-сервер task-tracker. "
-                + "Сначала вызови get_task, соблюдай руководство {{guidePath}}. Если у задачи метка Manual - ничего не делай.";
+                + "Сначала вызови get_task, соблюдай руководство {{guidePath}}. Если у задачи ручное исполнение (aiExecution = false) - ничего не делай. Прочитай комментарии к задаче и учти замечания.";
 
 
         /** Диспетчер: автоматический опрос доски и запуск агентов. */

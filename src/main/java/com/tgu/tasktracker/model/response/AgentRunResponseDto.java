@@ -27,7 +27,7 @@ public class AgentRunResponseDto implements ResponseEntity {
     @Schema(description = "Идентификатор запуска", accessMode = Schema.AccessMode.READ_ONLY)
     private UUID id;
 
-    @Schema(description = "Задача, для которой запущен агент; пусто — запуск по всем задачам без метки Manual")
+    @Schema(description = "Задача, для которой запущен агент; пусто — запуск по всем задачам с AI-исполнением")
     private UUID taskId;
 
     @Schema(description = "Каталог задачи, в котором работает агент", example = "workspaces/TEAM/TEAM-1")

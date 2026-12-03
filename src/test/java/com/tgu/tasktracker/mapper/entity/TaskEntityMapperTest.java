@@ -50,7 +50,7 @@ class TaskEntityMapperTest {
         TaskEntity entity = mapper.requestDtoToEntity(dto);
 
         assertEquals(WORKSPACE_ID, entity.getWorkspaceId());
-        assertNull(entity.getManual());
+        assertNull(entity.getAiExecution());
     }
 
     @Test

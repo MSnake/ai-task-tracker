@@ -85,7 +85,7 @@ public class AgentController {
 
     @PostMapping("/task/{id}/agent/run")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    @Operation(summary = "Запустить агента для выполнения или продолжения задачи (кроме задач с меткой Manual)")
+    @Operation(summary = "Запустить агента для выполнения или продолжения задачи (кроме задач с ручным исполнением)")
     public Mono<AgentRunResponseDto> runForTask(@PathVariable UUID id) {
         return launchService.runForTask(id).map(runMapper::entityToResponseDto);
     }

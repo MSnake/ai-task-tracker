@@ -35,6 +35,7 @@ public final class TestHelper {
                 .workspaceId(WORKSPACE_ID)
                 .workspaceCode("TEAM")
                 .number(1L)
+                .aiExecution(true)
                 .createdByAgent(false)
                 .build();
         task.setId(TASK_ID);
@@ -43,11 +44,11 @@ public final class TestHelper {
         return task;
     }
 
-    public static WorkspaceEntity createTestWorkspace(boolean manual) {
+    public static WorkspaceEntity createTestWorkspace(boolean aiExecution) {
         WorkspaceEntity workspace = WorkspaceEntity.builder()
                 .code("TEAM")
                 .name("Команда разработки")
-                .manual(manual)
+                .aiExecution(aiExecution)
                 .isDefault(false)
                 .nextNumber(2L)
                 .build();

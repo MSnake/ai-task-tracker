@@ -96,7 +96,7 @@ class TaskBoardServiceTest {
         when(taskService.touch(any())).thenReturn(Mono.empty());
         when(artifactService.findLightByTaskId(any())).thenReturn(Flux.empty());
         when(artifactService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-        when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(false)));
+        when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(true)));
         when(workspaceService.allocateNumber(WORKSPACE_ID)).thenReturn(Mono.just(7L));
         when(agentRunService.search(any(), any(), any())).thenReturn(Flux.empty());
         when(directoryService.remove(any())).thenReturn(Mono.empty());
@@ -167,7 +167,7 @@ class TaskBoardServiceTest {
     }
 
     @Nested
-    @DisplayName("Рабочая область, номер и Manual по наследству")
+    @DisplayName("Рабочая область, номер и исполнение по наследству")
     class WorkspaceAndNumber {
 
         @Test
@@ -180,22 +180,22 @@ class TaskBoardServiceTest {
         }
 
         @Test
-        @DisplayName("Manual не указан — берётся Manual области")
-        void testInheritManual() {
-            when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(true)));
+        @DisplayName("aiExecution не указан — берётся значение области")
+        void testInheritAiExecution() {
+            when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(false)));
 
             StepVerifier.create(create(TaskEntity.builder().title("Новая").build()))
-                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getAiExecution()))
                     .verifyComplete();
         }
 
         @Test
-        @DisplayName("Явное значение Manual приоритетнее значения области")
-        void testExplicitManualWins() {
-            when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(true)));
+        @DisplayName("Явное значение aiExecution приоритетнее значения области")
+        void testExplicitAiExecutionWins() {
+            when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(false)));
 
-            StepVerifier.create(create(TaskEntity.builder().title("Новая").manual(false).build()))
-                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getManual()))
+            StepVerifier.create(create(TaskEntity.builder().title("Новая").aiExecution(true).build()))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getAiExecution()))
                     .verifyComplete();
         }
 
@@ -252,13 +252,13 @@ class TaskBoardServiceTest {
     }
 
     @Nested
-    @DisplayName("Операции агента: область по коду, Manual, ключи")
+    @DisplayName("Операции агента: область по коду, исполнение, ключи")
     class AgentOperations {
 
         @Test
         @DisplayName("Создание в области по коду (регистр не важен)")
         void testCreateInWorkspace() {
-            when(workspaceService.getByCode("team")).thenReturn(Mono.just(createTestWorkspace(false)));
+            when(workspaceService.getByCode("team")).thenReturn(Mono.just(createTestWorkspace(true)));
 
             StepVerifier.create(service.createTaskInWorkspace("team", TaskEntity.builder().title("Новая").build(), ActorType.AGENT))
                     .expectNextMatches(t -> WORKSPACE_ID.equals(t.getWorkspaceId()) && Boolean.TRUE.equals(t.getCreatedByAgent()))
@@ -277,50 +277,50 @@ class TaskBoardServiceTest {
         }
 
         @Test
-        @DisplayName("Агент меняет Manual у созданной им задачи")
+        @DisplayName("Агент меняет исполнение у созданной им задачи")
         void testChangeManualOwn() {
             TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
             existing.setCreatedByAgent(true);
-            existing.setManual(true);
+            existing.setAiExecution(false);
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
-            StepVerifier.create(service.changeManualByAgent(TASK_ID, false))
-                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getManual()))
+            StepVerifier.create(service.changeAiExecutionByAgent(TASK_ID, true))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getAiExecution()))
                     .verifyComplete();
         }
 
         @Test
-        @DisplayName("Перевод своей задачи в Manual сбрасывает агента и модель")
+        @DisplayName("Перевод своей задачи на ручное исполнение сбрасывает агента и модель")
         void testChangeManualToTrueClearsAgent() {
             TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
             existing.setCreatedByAgent(true);
-            existing.setManual(false);
+            existing.setAiExecution(true);
             existing.setAgent("codex");
             existing.setAgentModel("gpt-5");
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
-            StepVerifier.create(service.changeManualByAgent(TASK_ID, true))
-                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()) && t.getAgent() == null && t.getAgentModel() == null)
+            StepVerifier.create(service.changeAiExecutionByAgent(TASK_ID, false))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getAiExecution()) && t.getAgent() == null && t.getAgentModel() == null)
                     .verifyComplete();
         }
 
         @Test
-        @DisplayName("Manual чужой (созданной человеком) задачи агент менять не может")
+        @DisplayName("Исполнение чужой (созданной человеком) задачи агент менять не может")
         void testChangeManualForeign() {
             TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
-            existing.setManual(true);
+            existing.setAiExecution(false);
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
-            StepVerifier.create(service.changeManualByAgent(TASK_ID, false))
+            StepVerifier.create(service.changeAiExecutionByAgent(TASK_ID, true))
                     .expectError(ImpossibleOperationException.class).verify();
             verify(taskService, never()).update(any());
         }
 
         @Test
-        @DisplayName("update_task без manual: Manual-задачу менять нельзя")
+        @DisplayName("update_task без aiExecution: задачу с ручным исполнением менять нельзя")
         void testUpdateManualTaskDenied() {
             TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
-            existing.setManual(true);
+            existing.setAiExecution(false);
             when(taskService.getLightById(TASK_ID)).thenReturn(Mono.just(existing));
 
             StepVerifier.create(service.updateTaskByAgent(TASK_ID, "Новое", null, null, null))
@@ -328,30 +328,30 @@ class TaskBoardServiceTest {
         }
 
         @Test
-        @DisplayName("update_task: снять Manual у своей задачи и сразу изменить заголовок")
+        @DisplayName("update_task: включить AI-исполнение у своей задачи и сразу изменить заголовок")
         void testUpdateUnmarkAndPatch() {
             TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
             existing.setCreatedByAgent(true);
-            existing.setManual(true);
+            existing.setAiExecution(false);
             when(taskService.getById(TASK_ID)).thenAnswer(inv -> Mono.just(existing));
             when(taskService.getLightById(TASK_ID)).thenAnswer(inv -> Mono.just(existing));
 
-            StepVerifier.create(service.updateTaskByAgent(TASK_ID, "Новое", null, null, false))
-                    .expectNextMatches(t -> "Новое".equals(t.getTitle()) && Boolean.FALSE.equals(t.getManual()))
+            StepVerifier.create(service.updateTaskByAgent(TASK_ID, "Новое", null, null, true))
+                    .expectNextMatches(t -> "Новое".equals(t.getTitle()) && Boolean.TRUE.equals(t.getAiExecution()))
                     .verifyComplete();
         }
 
         @Test
-        @DisplayName("update_task: только manual — без правки полей")
+        @DisplayName("update_task: только aiExecution — без правки полей")
         void testUpdateOnlyManual() {
             TaskEntity existing = createTestTask(TaskStatus.BACKLOG);
             existing.setCreatedByAgent(true);
-            existing.setManual(false);
+            existing.setAiExecution(true);
             when(taskService.getById(TASK_ID)).thenAnswer(inv -> Mono.just(existing));
             when(taskService.getLightById(TASK_ID)).thenAnswer(inv -> Mono.just(existing));
 
-            StepVerifier.create(service.updateTaskByAgent(TASK_ID, null, null, null, true))
-                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
+            StepVerifier.create(service.updateTaskByAgent(TASK_ID, null, null, null, false))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getAiExecution()))
                     .verifyComplete();
         }
 
@@ -362,7 +362,7 @@ class TaskBoardServiceTest {
             TaskEntity foreign = createTestTask(TaskStatus.BACKLOG);
             foreign.setId(UUID.randomUUID());
             foreign.setWorkspaceId(UUID.randomUUID());
-            when(workspaceService.getByCode("TEAM")).thenReturn(Mono.just(createTestWorkspace(false)));
+            when(workspaceService.getByCode("TEAM")).thenReturn(Mono.just(createTestWorkspace(true)));
             when(taskService.findAllLight(null)).thenReturn(Flux.just(own, foreign));
             when(questionService.countByTask()).thenReturn(Flux.empty());
 
@@ -814,48 +814,48 @@ class TaskBoardServiceTest {
     }
 
     @Nested
-    @DisplayName("Метка Manual и ожидание ответа")
-    class ManualAndAwait {
+    @DisplayName("Исполнение задачи и ожидание ответа")
+    class ExecutionAndAwait {
 
         @Test
-        @DisplayName("Новая задача по умолчанию не Manual")
+        @DisplayName("Новая задача по умолчанию с AI-исполнением")
         void testDefaultNotManual() {
             StepVerifier.create(create(TaskEntity.builder().title("Новая").build()))
-                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getManual()))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getAiExecution()))
                     .verifyComplete();
         }
 
         @Test
-        @DisplayName("Метка Manual ставится при создании и снимается при редактировании")
+        @DisplayName("Ручное исполнение задаётся при создании и меняется при редактировании")
         void testSetAndClearManual() {
-            StepVerifier.create(create(TaskEntity.builder().title("Н").manual(true).build()))
-                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
+            StepVerifier.create(create(TaskEntity.builder().title("Н").aiExecution(false).build()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getAiExecution()))
                     .verifyComplete();
 
             TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
-            existing.setManual(true);
+            existing.setAiExecution(false);
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
-            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").manual(false).build()))
-                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getManual()))
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").aiExecution(true).build()))
+                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getAiExecution()))
                     .verifyComplete();
         }
 
         @Test
-        @DisplayName("Manual-задача создаётся без агента")
+        @DisplayName("Задача с ручным исполнением создаётся без агента")
         void testManualCreatedWithoutAgent() {
-            StepVerifier.create(create(TaskEntity.builder().title("Н").manual(true).agent("codex").build()))
+            StepVerifier.create(create(TaskEntity.builder().title("Н").aiExecution(false).agent("codex").build()))
                     .expectNextMatches(t -> t.getAgent() == null)
                     .verifyComplete();
         }
 
         @Test
-        @DisplayName("При переводе AI-задачи в Manual агент сбрасывается")
+        @DisplayName("При переводе AI-задачи на ручное исполнение агент сбрасывается")
         void testAgentClearedOnManual() {
             TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
             existing.setAgent("codex");
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
-            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").manual(true).build()))
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").aiExecution(false).build()))
                     .expectNextMatches(t -> t.getAgent() == null)
                     .verifyComplete();
         }
@@ -864,7 +864,7 @@ class TaskBoardServiceTest {
         @DisplayName("AI-задача сохраняет выбранного агента")
         void testAgentKeptForAi() {
             TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
-            existing.setManual(false);
+            existing.setAiExecution(true);
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
             StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").agent("codex").build()))
@@ -873,23 +873,23 @@ class TaskBoardServiceTest {
         }
 
         @Test
-        @DisplayName("Manual-задача создаётся без модели агента")
+        @DisplayName("Задача с ручным исполнением создаётся без модели агента")
         void testManualCreatedWithoutModel() {
-            StepVerifier.create(create(TaskEntity.builder().title("Н").manual(true)
+            StepVerifier.create(create(TaskEntity.builder().title("Н").aiExecution(false)
                             .agent("codex").agentModel("gpt-5").build()))
                     .expectNextMatches(t -> t.getAgentModel() == null)
                     .verifyComplete();
         }
 
         @Test
-        @DisplayName("При переводе AI-задачи в Manual модель агента сбрасывается")
+        @DisplayName("При переводе AI-задачи на ручное исполнение модель агента сбрасывается")
         void testModelClearedOnManual() {
             TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
             existing.setAgent("codex");
             existing.setAgentModel("gpt-5");
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
-            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").manual(true).build()))
+            StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").aiExecution(false).build()))
                     .expectNextMatches(t -> t.getAgentModel() == null)
                     .verifyComplete();
         }
@@ -898,7 +898,7 @@ class TaskBoardServiceTest {
         @DisplayName("AI-задача сохраняет выбранную модель, а редактирование без модели её не меняет")
         void testModelKeptForAi() {
             TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
-            existing.setManual(false);
+            existing.setAiExecution(true);
             existing.setAgentModel("old/model");
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
@@ -914,7 +914,7 @@ class TaskBoardServiceTest {
         @DisplayName("Пустая строка вместо модели сбрасывает её на модель агента по умолчанию")
         void testModelReset() {
             TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
-            existing.setManual(false);
+            existing.setAiExecution(true);
             existing.setAgentModel("old/model");
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
@@ -924,22 +924,22 @@ class TaskBoardServiceTest {
         }
 
         @Test
-        @DisplayName("Редактирование без поля manual не меняет метку")
+        @DisplayName("Редактирование без поля aiExecution не меняет исполнение")
         void testManualKept() {
             TaskEntity existing = createTestTask(TaskStatus.IN_PROGRESS);
-            existing.setManual(true);
+            existing.setAiExecution(false);
             when(taskService.getById(TASK_ID)).thenReturn(Mono.just(existing));
 
             StepVerifier.create(service.updateTask(TASK_ID, TaskEntity.builder().title("Н").build()))
-                    .expectNextMatches(t -> Boolean.TRUE.equals(t.getManual()))
+                    .expectNextMatches(t -> Boolean.FALSE.equals(t.getAiExecution()))
                     .verifyComplete();
         }
 
         @Test
-        @DisplayName("Агент не может взять Manual-задачу")
+        @DisplayName("Агент не может взять задачу с ручным исполнением")
         void testAgentDenied() {
             TaskEntity manual = createTestTask(TaskStatus.BACKLOG);
-            manual.setManual(true);
+            manual.setAiExecution(false);
             when(taskService.getLightById(TASK_ID)).thenReturn(Mono.just(manual));
 
             StepVerifier.create(service.getTaskForAgent(TASK_ID)).expectError(ImpossibleOperationException.class).verify();
@@ -1125,7 +1125,7 @@ class TaskBoardServiceTest {
         private TaskEntity candidate(TaskStatus status, Instant modified) {
             TaskEntity task = createTestTask(status);
             task.setId(UUID.randomUUID());
-            task.setManual(false);
+            task.setAiExecution(true);
             task.setCreateTime(t0);
             task.setLastModifyTime(modified);
             return task;
@@ -1199,10 +1199,10 @@ class TaskBoardServiceTest {
         }
 
         @Test
-        @DisplayName("Задачи с меткой Manual не берутся")
+        @DisplayName("Задачи с ручным исполнением не берутся")
         void testManualExcluded() {
             TaskEntity manual = candidate(TaskStatus.BACKLOG, t0);
-            manual.setManual(true);
+            manual.setAiExecution(false);
 
             assertTrue(select(Map.of(), manual).isEmpty());
         }
@@ -1312,7 +1312,7 @@ class TaskBoardServiceTest {
                 TaskEntity revision = candidate(TaskStatus.REVISION, t0);
                 TaskEntity done = candidate(TaskStatus.DONE, t0);
                 TaskEntity manual = unchanged();
-                manual.setManual(true);
+                manual.setAiExecution(false);
                 LastRun failed = lastRun(now.minus(Duration.ofHours(1)), AgentRunStatus.FAILED, 1);
                 Map<UUID, LastRun> runs = Map.of(checking.getId(), failed, revision.getId(), failed,
                         done.getId(), failed, manual.getId(), failed);

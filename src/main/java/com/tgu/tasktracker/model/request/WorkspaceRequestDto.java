@@ -30,10 +30,10 @@ public class WorkspaceRequestDto implements RequestEntity {
     @Schema(description = "Владелец области; пока всегда пусто", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String owner;
 
-    @Schema(description = "Значение Manual по умолчанию для новых задач области; при создании false, "
+    @Schema(description = "Значение «AI исполнение» по умолчанию для новых задач области; при создании true, "
             + "при изменении не меняется, если не указано",
-            example = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-    private Boolean manual;
+            example = "true", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private Boolean aiExecution;
 
     @Schema(description = "Сделать область областью по умолчанию (снимается с прежней); снять флаг у текущей нельзя",
             example = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)

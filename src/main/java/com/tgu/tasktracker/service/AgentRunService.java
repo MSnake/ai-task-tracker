@@ -95,7 +95,7 @@ public class AgentRunService {
     }
 
     /**
-     * Reconcile: останавливает активные запуски задач, которые перевели в {@code DONE} или пометили Manual. Запуски без
+     * Reconcile: останавливает активные запуски задач, которые перевели в {@code DONE} или перевели на ручное исполнение. Запуски без
      * задачи, с несуществующей задачей и с уже запрошенной остановкой пропускаются; статус вне активных (например,
      * {@code CHECKING}) причиной не считается. Причина пишется в {@code error} для запуска этого экземпляра; запуск другого
      * экземпляра получает только запрос остановки, и причина в нём не сохраняется. Сбой одного запуска логируется и не
@@ -134,7 +134,7 @@ public class AgentRunService {
         if (task.getStatus() == TaskStatus.DONE) {
             return "задача переведена в DONE";
         }
-        return Boolean.TRUE.equals(task.getManual()) ? "у задачи появилась метка Manual" : null;
+        return Boolean.FALSE.equals(task.getAiExecution()) ? "у задачи включено ручное исполнение" : null;
     }
 
     private Mono<Void> doStop(AgentRunEntity run) {

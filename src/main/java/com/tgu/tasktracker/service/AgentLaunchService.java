@@ -58,7 +58,7 @@ public class AgentLaunchService {
     private final WorkflowService workflowService;
 
     /**
-     * Запускает агента для одной задачи в каталоге задачи; задача с меткой Manual отклоняется.
+     * Запускает агента для одной задачи в каталоге задачи; задача с ручным исполнением отклоняется.
      */
     public Mono<AgentRunEntity> runForTask(UUID taskId) {
         return runForTask(taskId, 1);
@@ -79,7 +79,7 @@ public class AgentLaunchService {
 
     /**
      * Пакетный запуск: по агенту на каждую подходящую задачу рабочей области (при пустом коде — всех областей), каждый
-     * в каталоге своей задачи. Подходящая задача: не Manual, статус BACKLOG/ANALYSE/IN_PROGRESS/CHECKING, нет активного
+     * в каталоге своей задачи. Подходящая задача: с AI-исполнением, статус BACKLOG/ANALYSE/IN_PROGRESS/CHECKING, нет активного
      * запуска. Число одновременно активных запусков ограничено {@code app.agent.max-concurrent}; сбой одной задачи не
      * прерывает остальные.
      */

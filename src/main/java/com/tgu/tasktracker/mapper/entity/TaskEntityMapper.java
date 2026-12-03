@@ -28,7 +28,7 @@ public interface TaskEntityMapper extends BaseEntityMapper<TaskEntity> {
     TaskResponseDto entityToResponseDto(TaskEntity entity);
 
     /**
-     * Копирует редактируемые поля; статус и метка Manual меняются только если заданы, иконка не затрагивается.
+     * Копирует редактируемые поля; статус и исполнение меняются только если заданы, иконка не затрагивается.
      */
     @Override
     @Mapping(target = "id", ignore = true)
@@ -45,7 +45,7 @@ public interface TaskEntityMapper extends BaseEntityMapper<TaskEntity> {
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "createdByAgent", ignore = true)
     @Mapping(target = "status", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
-    @Mapping(target = "manual", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+    @Mapping(target = "aiExecution", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "agent", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "agentModel", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "solution", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)

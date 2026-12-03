@@ -44,7 +44,7 @@ public class TaskResponseDto implements ResponseEntity {
     @Schema(description = "Номер задачи в рабочей области", example = "7", accessMode = Schema.AccessMode.READ_ONLY)
     private Long number;
 
-    @Schema(description = "Задача создана агентом через MCP (только у таких задач агент может менять Manual)", example = "false", accessMode = Schema.AccessMode.READ_ONLY)
+    @Schema(description = "Задача создана агентом через MCP (только у таких задач агент может менять исполнение)", example = "false", accessMode = Schema.AccessMode.READ_ONLY)
     private Boolean createdByAgent;
 
     @Schema(description = "Описание", example = "Собрать метрики за квартал")
@@ -68,8 +68,8 @@ public class TaskResponseDto implements ResponseEntity {
     @Schema(description = "Артефакты выполнения: файлы и ссылки (только в карточке задачи)")
     private List<TaskArtifactResponseDto> artifacts;
 
-    @Schema(description = "Метка Manual: агентам запрещено брать задачу в работу", example = "false")
-    private Boolean manual;
+    @Schema(description = "AI исполнение: задачу выполняет AI-агент; false - ручное исполнение, агентам запрещено брать задачу в работу", example = "true")
+    private Boolean aiExecution;
 
     @Schema(description = "Выбранный для задачи агент исполнения; пусто - используется агент по умолчанию", example = "pi")
     private String agent;

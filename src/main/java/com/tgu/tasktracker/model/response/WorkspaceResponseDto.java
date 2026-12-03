@@ -36,8 +36,8 @@ public class WorkspaceResponseDto implements ResponseEntity {
     @Schema(description = "Владелец; пока всегда пусто")
     private String owner;
 
-    @Schema(description = "Значение Manual по умолчанию для новых задач области", example = "false")
-    private Boolean manual;
+    @Schema(description = "Значение «AI исполнение» по умолчанию для новых задач области", example = "true")
+    private Boolean aiExecution;
 
     @Schema(description = "Область по умолчанию (ровно одна)", example = "false")
     private Boolean isDefault;

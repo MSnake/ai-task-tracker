@@ -19,7 +19,7 @@ import reactor.core.publisher.Mono;
 public interface TaskR2dbcRepository extends R2dbcRepository<TaskEntity, UUID> {
 
     String LIGHT_COLUMNS = "t.id, t.title, t.description, t.status, t.icon_type, t.icon_emoji, t.icon_content_type, t.due_date, "
-            + "t.manual, t.agent, t.agent_model, t.workspace_id, t.number, t.created_by_agent, w.code as workspace_code, "
+            + "t.ai_execution, t.agent, t.agent_model, t.workspace_id, t.number, t.created_by_agent, w.code as workspace_code, "
             + "t.create_time, t.create_user, t.last_modify_time, t.last_modify_user";
 
     @Query("select " + LIGHT_COLUMNS + " from task t join workspace w on w.id = t.workspace_id order by t.create_time, t.id")
