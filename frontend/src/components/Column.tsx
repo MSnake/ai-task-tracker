@@ -11,10 +11,12 @@ interface Props {
   onOpen: (id: string) => void;
   onRunAgent?: (id: string) => void;
   showWorkspace?: boolean;
+  /** Задачи, у которых сейчас идёт проверка AI-Reviewer. */
+  reviewingIds?: ReadonlySet<string>;
 }
 
 /** Колонка доски со счётчиком; принимает перетаскиваемые карточки. */
-export function Column({ status, title, tasks, loading = false, onOpen, onRunAgent, showWorkspace = false }: Props) {
+export function Column({ status, title, tasks, loading = false, onOpen, onRunAgent, showWorkspace = false, reviewingIds }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
 
   return (
@@ -40,7 +42,14 @@ export function Column({ status, title, tasks, loading = false, onOpen, onRunAge
         {!loading && tasks.length === 0 && <div className="column__empty">Нет задач</div>}
         {!loading &&
           tasks.map((task) => (
-            <TaskCard key={task.id} task={task} onOpen={onOpen} onRunAgent={onRunAgent} showWorkspace={showWorkspace} />
+            <TaskCard
+              key={task.id}
+              task={task}
+              onOpen={onOpen}
+              onRunAgent={onRunAgent}
+              showWorkspace={showWorkspace}
+              reviewing={reviewingIds?.has(task.id)}
+            />
           ))}
       </div>
     </section>

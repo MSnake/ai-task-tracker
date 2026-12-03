@@ -1,10 +1,10 @@
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { BOARD_STATUSES } from '../api/types';
 import type { Task, TaskStatus } from '../api/types';
-import { useMoveTask } from '../hooks';
+import { useAgentRuns, useMoveTask } from '../hooks';
 import { Column } from './Column';
 import { RevisionDrawer } from './RevisionDrawer';
 import { TaskCard } from './TaskCard';
@@ -23,6 +23,17 @@ const ALL_STATUSES: TaskStatus[] = [...BOARD_STATUSES.map((item) => item.status)
 /** Доска: пять колонок и панель Revision; карточки переносятся в любую колонку. */
 export function Board({ tasks, loading = false, onOpen, onRunAgent, showWorkspace = false }: Props) {
   const move = useMoveTask();
+  const { data: activeRuns } = useAgentRuns({ active: true });
+  // задачи, у которых сейчас идёт проверка AI-Reviewer
+  const reviewingIds = useMemo(
+    () =>
+      new Set(
+        (Array.isArray(activeRuns) ? activeRuns : [])
+          .filter((run) => run.kind === 'REVIEW' && run.taskId)
+          .map((run) => run.taskId as string),
+      ),
+    [activeRuns],
+  );
   const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -57,6 +68,7 @@ export function Board({ tasks, loading = false, onOpen, onRunAgent, showWorkspac
             onOpen={onOpen}
             onRunAgent={onRunAgent}
             showWorkspace={showWorkspace}
+            reviewingIds={reviewingIds}
           />
         ))}
       </div>
@@ -64,8 +76,20 @@ export function Board({ tasks, loading = false, onOpen, onRunAgent, showWorkspac
         tasks={tasks.filter((task) => task.status === 'REVISION')}
         onOpen={onOpen}
         onRunAgent={onRunAgent}
+        reviewingIds={reviewingIds}
       />
-      <DragOverlay>{activeTask ? <TaskCard task={activeTask} onOpen={onOpen} overlay /> : null}</DragOverlay>
+      <DragOverlay>
+        {activeTask ? (
+          <TaskCard
+            task={activeTask}
+            onOpen={onOpen}
+            overlay
+            onRunAgent={onRunAgent}
+            showWorkspace={showWorkspace}
+            reviewing={reviewingIds.has(activeTask.id)}
+          />
+        ) : null}
+      </DragOverlay>
     </DndContext>
   );
 }

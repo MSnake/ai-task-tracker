@@ -4,8 +4,16 @@ import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 
 import { ToastProvider } from './components/Toast';
-import { useActiveAgentRunCount, useAgentRunLog, useDispatcherStatus, useStopAgentRun, useStopAllAgentRuns } from './hooks';
-import { makeRun } from './test/fixtures';
+import {
+  TASKS_KEY,
+  useActiveAgentRunCount,
+  useAgentRunLog,
+  useDispatcherStatus,
+  useMoveTask,
+  useStopAgentRun,
+  useStopAllAgentRuns,
+} from './hooks';
+import { makeRun, makeTask } from './test/fixtures';
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -77,5 +85,28 @@ describe('hooks: запуски агентов', () => {
     const { result } = renderHook(() => useAgentRunLog('r1', false), { wrapper });
 
     await waitFor(() => expect(result.current.data).toBe('вывод'));
+  });
+});
+
+describe('hooks: перенос задачи', () => {
+  it('useMoveTask при отказе сервера (задача с AI-Review в Done) откатывает карточку и показывает сообщение', async () => {
+    const message = 'У задачи включён AI-Review: в Done её переводит только AI-Reviewer. Чтобы закрыть вручную, снимите галочку AI-Review';
+    vi.stubGlobal('fetch', vi.fn(() => json({ message }, 409)));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(TASKS_KEY, [makeTask({ status: 'CHECKING', aiCheck: true })]);
+    const { result } = renderHook(() => useMoveTask(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <ToastProvider>{children}</ToastProvider>
+        </QueryClientProvider>
+      ),
+    });
+
+    await act(async () => {
+      result.current.mutate({ id: 't1', status: 'DONE' });
+    });
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(client.getQueryData<{ status: string }[]>(TASKS_KEY)?.[0].status).toBe('CHECKING');
   });
 });

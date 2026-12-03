@@ -71,6 +71,52 @@ describe('TaskCard', () => {
     expect(screen.queryByRole('button', { name: 'Запустить агента для задачи' })).not.toBeInTheDocument();
   });
 
+  it('метка проверки видна у каждой карточки, в том числе в In Progress', () => {
+    const { unmount } = renderCard(makeTask({ status: 'IN_PROGRESS', aiCheck: true }));
+    expect(screen.getByText('AI-Review')).toBeInTheDocument();
+    unmount();
+
+    renderCard(makeTask({ status: 'IN_PROGRESS', aiCheck: false }));
+    expect(screen.getByText('Manual Check')).toBeInTheDocument();
+  });
+
+  it('в Checking показывает состояние проверки', () => {
+    const { unmount } = render(
+      <DndContext>
+        <TaskCard task={makeTask({ status: 'CHECKING', aiCheck: true })} onOpen={() => undefined} reviewing />
+      </DndContext>,
+    );
+    expect(screen.getByText('проверяет AI-Reviewer')).toBeInTheDocument();
+    unmount();
+
+    renderCard(makeTask({ status: 'CHECKING', aiCheck: true }));
+    expect(screen.getByText('ждёт проверки')).toBeInTheDocument();
+  });
+
+  it('в Analyse после замечаний показывает «есть замечания проверки»', () => {
+    renderCard(makeTask({ status: 'ANALYSE', aiCheck: true, reviewRejected: true }));
+
+    expect(screen.getByText('есть замечания проверки')).toBeInTheDocument();
+  });
+
+  it('перетаскиваемая копия (overlay) содержит кнопку запуска, метку проверки и состояние', () => {
+    render(
+      <DndContext>
+        <TaskCard task={makeTask({ status: 'CHECKING', aiCheck: true })} onOpen={() => undefined} onRunAgent={() => undefined} overlay />
+      </DndContext>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Запустить агента для задачи' })).toBeInTheDocument();
+    expect(screen.getByText('AI-Review')).toBeInTheDocument();
+    expect(screen.getByText('ждёт проверки')).toBeInTheDocument();
+  });
+
+  it('название задачи стоит в элементе со стилем заголовка карточки (жирный шрифт задан в styles.css)', () => {
+    renderCard();
+
+    expect(screen.getByText('Подготовить отчёт')).toHaveClass('task-card__title');
+  });
+
   it('показывает эмодзи вместо картинки', () => {
     renderCard(makeTask({ iconType: 'EMOJI', iconEmoji: '🚀' }));
 

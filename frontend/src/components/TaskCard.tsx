@@ -4,7 +4,9 @@ import type { KeyboardEvent } from 'react';
 import type { Task } from '../api/types';
 import { formatDate, formatDueDate, isOverdue } from '../utils/format';
 import { AgentRunButton } from './AgentRunButton';
+import { reviewState } from '../utils/review';
 import { ModeBadge } from './ModeBadge';
+import { ReviewBadge } from './ReviewBadge';
 import { TaskIcon } from './TaskIcon';
 
 interface Props {
@@ -17,10 +19,12 @@ interface Props {
   onRunAgent?: (id: string) => void;
   /** Показывать метку рабочей области рядом с ключом (общая доска «Все задачи»). */
   showWorkspace?: boolean;
+  /** Сейчас у задачи идёт проверка AI-Reviewer (активный запуск REVIEW). */
+  reviewing?: boolean;
 }
 
 /** Краткая карточка задачи на доске: иконка, ключ, название, дата заведения и дедлайн. */
-export function TaskCard({ task, onOpen, showQuestions = false, overlay = false, onRunAgent, showWorkspace = false }: Props) {
+export function TaskCard({ task, onOpen, showQuestions = false, overlay = false, onRunAgent, showWorkspace = false, reviewing = false }: Props) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, disabled: overlay });
   const overdue = isOverdue(task.dueDate);
 
@@ -31,6 +35,7 @@ export function TaskCard({ task, onOpen, showQuestions = false, overlay = false,
   };
 
   const unanswered = task.unansweredQuestionsCount ?? 0;
+  const state = reviewState(task, reviewing);
 
   return (
     <div
@@ -55,7 +60,11 @@ export function TaskCard({ task, onOpen, showQuestions = false, overlay = false,
           </div>
         )}
         <div className="task-card__title">{task.title}</div>
-        <ModeBadge aiExecution={task.aiExecution} />
+        <div className="task-card__badges">
+          <ModeBadge aiExecution={task.aiExecution} />
+          <ReviewBadge aiCheck={task.aiCheck} />
+        </div>
+        {state && <div className={`task-card__state${reviewing ? ' task-card__state--active' : ''}`}>{state}</div>}
         <div className="task-card__meta">Создана: {formatDate(task.createTime)}</div>
         {task.dueDate && (
           <div className={`task-card__meta task-card__due${overdue ? ' task-card__due--overdue' : ''}`}>
@@ -66,7 +75,7 @@ export function TaskCard({ task, onOpen, showQuestions = false, overlay = false,
           <div className="task-card__questions">Неотвеченных вопросов: {unanswered}</div>
         )}
       </div>
-      {onRunAgent && task.aiExecution !== false && !overlay && (
+      {onRunAgent && task.aiExecution !== false && (
         <AgentRunButton label="Запустить агента для задачи" size="sm" onRun={() => onRunAgent(task.id)} />
       )}
     </div>

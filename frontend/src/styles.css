@@ -383,7 +383,7 @@ textarea:focus-visible,
 }
 
 .task-card__title {
-  font-weight: 600;
+  font-weight: 700;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -882,8 +882,57 @@ textarea:focus-visible,
   box-shadow: var(--shadow);
 }
 
-.task-card__title + .mode-badge {
+.task-card__title + .task-card__badges {
   margin: 2px 0;
+}
+
+.task-card__badges {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* Метка проверки: AI-Review — голубая заливка и чёрная рамка, Manual Check — белая с серой рамкой */
+.review-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.review-badge--ai {
+  background: var(--blue-soft);
+  border: 1px solid var(--black);
+}
+
+.review-badge--manual {
+  background: var(--white);
+  border: 1px solid var(--gray-line);
+  color: var(--gray-text);
+}
+
+.task-card__state {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 9px;
+  border: 1px solid var(--gray-line);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--gray-text);
+  font-size: 12px;
+}
+
+.task-card__state--active {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--black);
+  font-weight: 600;
 }
 
 .chip + .mode-badge {
