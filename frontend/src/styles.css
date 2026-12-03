@@ -1732,3 +1732,33 @@ textarea:focus-visible,
 .run-log__follow {
   margin-left: auto;
 }
+
+/* Комментарии к задаче: автор, вердикты AI-Reviewer */
+.comment__who {
+  display: inline-block;
+  padding: 0 9px;
+  border: 1px solid var(--gray-line);
+  border-radius: 999px;
+  background: var(--gray);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.comment__who--reviewer {
+  border-color: var(--black);
+  background: var(--blue-soft);
+}
+
+.comment--rejected {
+  border: 2px solid var(--black);
+}
+
+.comment--ok {
+  background: var(--gray);
+}
+
+.comment__text {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -8,6 +8,7 @@ import { ArtifactList } from './ArtifactList';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Markdown } from './Markdown';
 import { QuestionLog } from './QuestionLog';
+import { TaskCommentList } from './TaskCommentList';
 import { TaskForm } from './TaskForm';
 import type { TaskFormValues } from './TaskForm';
 import { ModeBadge } from './ModeBadge';
@@ -146,6 +147,12 @@ export function TaskModal({ taskId, onClose }: Props) {
                 <p className="log__empty">Решение пока не заполнено</p>
               )}
             </section>
+            <TaskCommentList
+              comments={task.comments ?? []}
+              busy={actions.addComment.isPending || actions.deleteComment.isPending}
+              onAdd={(text) => actions.addComment.mutate(text, { onError: fail })}
+              onDelete={(id) => actions.deleteComment.mutate(id, { onError: fail })}
+            />
             <ArtifactList
               artifacts={task.artifacts ?? []}
               busy={artifactBusy}

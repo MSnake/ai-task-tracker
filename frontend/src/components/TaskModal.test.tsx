@@ -72,6 +72,24 @@ describe('TaskModal', () => {
     expect(screen.getByRole('img', { name: 'AI' })).toBeInTheDocument();
   });
 
+  it('показывает раздел «Комментарии» с авторами', async () => {
+    renderModal(
+      makeTask({
+        questions: [],
+        artifacts: [],
+        comments: [
+          { id: 'c1', taskId: 't1', authorType: 'HUMAN', kind: 'COMMENT', text: 'Поправь README', createTime: '2026-12-01T10:05:00Z' },
+          { id: 'c2', taskId: 't1', authorType: 'AI_REVIEWER', kind: 'REVIEW_REJECTED', text: 'Нет тестов', createTime: '2026-12-02T14:20:00Z' },
+        ],
+      }),
+    );
+
+    expect(await screen.findByRole('heading', { level: 3, name: 'Комментарии' })).toBeInTheDocument();
+    expect(screen.getByText('Поправь README')).toBeInTheDocument();
+    expect(screen.getByText('Нет тестов')).toBeInTheDocument();
+    expect(screen.getByText('AI-Reviewer')).toBeInTheDocument();
+  });
+
   it('без решения показывает подсказку', async () => {
     renderModal(makeTask({ solution: null, questions: [], artifacts: [] }));
 

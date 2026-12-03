@@ -11,6 +11,20 @@ export interface Question {
   answerTime?: string | null;
 }
 
+export type TaskCommentAuthor = 'HUMAN' | 'AI_REVIEWER';
+
+export type TaskCommentKind = 'COMMENT' | 'REVIEW_OK' | 'REVIEW_REJECTED';
+
+/** Комментарий к задаче: человека или вердикт AI-Reviewer. */
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  authorType: TaskCommentAuthor;
+  kind: TaskCommentKind;
+  text: string;
+  createTime: string;
+}
+
 export interface Task {
   id: string;
   /** Ключ задачи: код рабочей области и номер, например TEAM-7. */
@@ -37,6 +51,7 @@ export interface Task {
   agentModel?: string | null;
   unansweredQuestionsCount?: number | null;
   questions?: Question[] | null;
+  comments?: TaskComment[] | null;
   solution?: string | null;
   artifacts?: Artifact[] | null;
   createTime: string;

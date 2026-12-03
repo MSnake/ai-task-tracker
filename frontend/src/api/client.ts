@@ -9,6 +9,7 @@ import type {
   Question,
   StopAllResult,
   Task,
+  TaskComment,
   TaskInput,
   TaskStatus,
   Workspace,
@@ -138,6 +139,9 @@ export const api = {
     request<void>(`${BASE}/${taskId}/question/${id}`, { method: 'DELETE' }),
   setAnswer: (taskId: string, id: string, answer: string) =>
     request<Question>(`${BASE}/${taskId}/question/${id}/answer`, json('PUT', { answer })),
+  addComment: (taskId: string, text: string) => request<TaskComment>(`${BASE}/${taskId}/comment`, json('POST', { text })),
+  deleteComment: (taskId: string, id: string) =>
+    request<void>(`${BASE}/${taskId}/comment/${id}`, { method: 'DELETE' }),
   deleteAnswer: (taskId: string, id: string) =>
     request<Question>(`${BASE}/${taskId}/question/${id}/answer`, { method: 'DELETE' }),
 };

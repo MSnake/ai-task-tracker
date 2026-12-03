@@ -88,6 +88,8 @@ export function useTaskActions(taskId: string) {
     }),
     deleteAnswer: useMutation({ mutationFn: (id: string) => api.deleteAnswer(taskId, id), ...options }),
     deleteQuestion: useMutation({ mutationFn: (id: string) => api.deleteQuestion(taskId, id), ...options }),
+    addComment: useMutation({ mutationFn: (text: string) => api.addComment(taskId, text), ...options }),
+    deleteComment: useMutation({ mutationFn: (id: string) => api.deleteComment(taskId, id), ...options }),
     uploadArtifact: useMutation({ mutationFn: (file: File) => api.uploadArtifact(taskId, file), ...options }),
     addLink: useMutation({
       mutationFn: ({ url, name }: { url: string; name: string }) => api.addLink(taskId, url, name),

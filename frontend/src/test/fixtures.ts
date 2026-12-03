@@ -1,4 +1,4 @@
-import type { AgentRun, Question, Task, Workspace } from '../api/types';
+import type { AgentRun, Question, Task, TaskComment, Workspace } from '../api/types';
 
 export function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -68,6 +68,18 @@ export function makeRun(overrides: Partial<AgentRun> = {}): AgentRun {
     logFile: 'logs/agent/agent-t1.log',
     instanceId: 'host-a:8080',
     directoryPath: null,
+    ...overrides,
+  };
+}
+
+export function makeComment(overrides: Partial<TaskComment> = {}): TaskComment {
+  return {
+    id: 'c1',
+    taskId: 't1',
+    authorType: 'HUMAN',
+    kind: 'COMMENT',
+    text: 'Не трогай настройки из application-local.yml',
+    createTime: '2026-12-01T10:05:00Z',
     ...overrides,
   };
 }
