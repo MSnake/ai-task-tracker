@@ -352,18 +352,21 @@ public class TaskBoardService {
 
     /**
      * Смена статуса на любой (порядок этапов не ограничен). Перевести задачу в {@link TaskStatus#DONE}
-     * может только человек: агенту максимум доступен {@link TaskStatus#CHECKING}.
+     * может только человек (агенту максимум доступен {@link TaskStatus#CHECKING}); у задачи с AI-Review — только
+     * AI-Reviewer при успешной проверке.
      */
     @Transactional
     public Mono<TaskEntity> changeStatus(UUID taskId, TaskStatus status, ActorType actor) {
         if (Objects.isNull(status)) {
             return Mono.error(new ValidationException("Task status is required", "Статус задачи обязателен"));
         }
-        if (status == TaskStatus.DONE && actor != ActorType.HUMAN) {
-            return Mono.error(new ImpossibleOperationException("Agents must not move a task to DONE: " + taskId,
-                    "Перевести задачу в Done может только человек"));
-        }
         return taskService.getById(taskId).flatMap(task -> {
+            if (status == TaskStatus.DONE) {
+                ImpossibleOperationException denied = doneDenied(task, actor);
+                if (Objects.nonNull(denied)) {
+                    return Mono.<TaskEntity>error(denied);
+                }
+            }
             task.setStatus(status);
             return taskService.update(task);
         }).flatMap(saved -> status == TaskStatus.DONE
@@ -371,6 +374,20 @@ public class TaskBoardService {
                         : Mono.just(saved))
                 .doOnSuccess(saved -> log.info("Задача {} переведена в статус {}", taskId, status))
                 .doOnError(e -> log.error("Не удалось сменить статус задачи {}: {}", taskId, e.getMessage()));
+    }
+
+    /**
+     * Запрет перевода в {@code DONE}: у задачи с AI-Review — всем, кроме AI-Reviewer; у остальных — всем, кроме человека.
+     */
+    private static ImpossibleOperationException doneDenied(TaskEntity task, ActorType actor) {
+        if (Boolean.TRUE.equals(task.getAiCheck())) {
+            return actor == ActorType.REVIEWER ? null : new ImpossibleOperationException(
+                    "Task has AI-Review enabled: only AI-Reviewer may move it to DONE: " + task.getId(),
+                    "У задачи включён AI-Review: в Done её переводит только AI-Reviewer. "
+                            + "Чтобы закрыть вручную, снимите галочку AI-Review");
+        }
+        return actor == ActorType.HUMAN ? null : new ImpossibleOperationException(
+                "Agents must not move a task to DONE: " + task.getId(), "Перевести задачу в Done может только человек");
     }
 
     private Mono<Boolean> hasActiveRun(UUID taskId) {

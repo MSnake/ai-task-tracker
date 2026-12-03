@@ -596,6 +596,8 @@ class TaskBoardServiceTest {
         @Test
         @DisplayName("Агент не может перевести задачу в DONE, статус не меняется")
         void testAgentCannotMoveToDone() {
+            givenTask(TaskStatus.CHECKING);
+
             StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.AGENT))
                     .expectError(ImpossibleOperationException.class).verify();
             verify(taskService, never()).update(any());
@@ -615,6 +617,58 @@ class TaskBoardServiceTest {
         @DisplayName("Человек переводит задачу в DONE")
         void testHumanMovesToDone() {
             givenTask(TaskStatus.CHECKING);
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.HUMAN))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.DONE)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Задача с AI-Review: человек не может перевести её в DONE, сообщение подсказывает снять галочку")
+        void testHumanCannotMoveAiCheckTaskToDone() {
+            TaskEntity task = createTestTask(TaskStatus.CHECKING);
+            task.setAiCheck(true);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(task));
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.HUMAN))
+                    .expectErrorSatisfies(e -> {
+                        assertTrue(e instanceof ImpossibleOperationException);
+                        assertEquals("У задачи включён AI-Review: в Done её переводит только AI-Reviewer. "
+                                + "Чтобы закрыть вручную, снимите галочку AI-Review", ((ImpossibleOperationException) e).getUserMessage());
+                    }).verify();
+            verify(taskService, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("Задача с AI-Review: агент-исполнитель не может перевести её в DONE")
+        void testAgentCannotMoveAiCheckTaskToDone() {
+            TaskEntity task = createTestTask(TaskStatus.CHECKING);
+            task.setAiCheck(true);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(task));
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.AGENT))
+                    .expectError(ImpossibleOperationException.class).verify();
+            verify(taskService, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("Задача с AI-Review: AI-Reviewer переводит её в DONE и каталог очищается")
+        void testReviewerMovesAiCheckTaskToDone() {
+            TaskEntity task = createTestTask(TaskStatus.CHECKING);
+            task.setAiCheck(true);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(task));
+
+            StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.REVIEWER))
+                    .expectNextMatches(t -> t.getStatus() == TaskStatus.DONE)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("Галочка AI-Review снята: человек переводит задачу в DONE")
+        void testHumanMovesToDoneAfterAiCheckCleared() {
+            TaskEntity task = createTestTask(TaskStatus.CHECKING);
+            task.setAiCheck(false);
+            when(taskService.getById(TASK_ID)).thenReturn(Mono.just(task));
 
             StepVerifier.create(service.changeStatus(TASK_ID, TaskStatus.DONE, ActorType.HUMAN))
                     .expectNextMatches(t -> t.getStatus() == TaskStatus.DONE)
