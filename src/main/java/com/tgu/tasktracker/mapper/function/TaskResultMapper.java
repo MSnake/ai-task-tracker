@@ -31,6 +31,7 @@ public class TaskResultMapper {
         TaskResponseDto dto = taskMapper.entityToResponseDto(details.task());
         dto.setQuestions(details.questions().stream().map(questionMapper::entityToResponseDto).toList());
         dto.setArtifacts(details.artifacts().stream().map(artifactMapper::entityToResponseDto).toList());
+        dto.setReviewRejected(details.reviewRejected());
         dto.setComments(details.comments().stream().map(commentMapper::entityToResponseDto).toList());
         dto.setQuestionsCount((long) details.questions().size());
         dto.setUnansweredQuestionsCount(details.questions().stream().filter(q -> q.getAnswer() == null).count());
@@ -44,6 +45,7 @@ public class TaskResultMapper {
         TaskResponseDto dto = taskMapper.entityToResponseDto(summary.task());
         dto.setQuestionsCount(summary.questionsCount());
         dto.setUnansweredQuestionsCount(summary.unansweredCount());
+        dto.setReviewRejected(summary.reviewRejected());
         return dto;
     }
 }

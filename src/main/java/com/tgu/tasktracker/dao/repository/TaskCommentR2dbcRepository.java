@@ -24,6 +24,13 @@ public interface TaskCommentR2dbcRepository extends R2dbcRepository<TaskCommentE
     Mono<TaskCommentEntity> findByIdAndTaskId(UUID id, UUID taskId);
 
     /**
+     * Задачи, у которых самый поздний комментарий — замечания AI-Reviewer.
+     */
+    @Query("select c.task_id from task_comment c where c.kind = 'REVIEW_REJECTED' "
+            + "and c.create_time = (select max(m.create_time) from task_comment m where m.task_id = c.task_id)")
+    Flux<UUID> findTaskIdsWithLatestRejection();
+
+    /**
      * Число комментариев «замечания» после последнего комментария человека по каждой задаче (у задач без отказов записи нет).
      */
     @Query("select c.task_id, count(*) as rounds from task_comment c where c.kind = 'REVIEW_REJECTED' "

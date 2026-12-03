@@ -37,6 +37,13 @@ public class TaskCommentEntityService extends BaseEntityService<TaskCommentEntit
     }
 
     /**
+     * Идентификаторы задач, у которых последний комментарий — замечания AI-Reviewer.
+     */
+    public Flux<UUID> findTaskIdsWithLatestRejection() {
+        return repository.findTaskIdsWithLatestRejection();
+    }
+
+    /**
      * Число отказов AI-Reviewer подряд по задачам: комментарии «замечания» после последнего комментария человека.
      */
     public Mono<Map<UUID, Long>> countRejectedSinceHuman() {

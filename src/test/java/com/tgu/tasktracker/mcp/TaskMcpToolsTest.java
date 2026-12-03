@@ -163,6 +163,7 @@ class TaskMcpToolsTest {
             TaskResponseDto dto = tools.getTask(TASK);
 
             assertEquals(2, dto.getComments().size());
+            assertEquals(Boolean.TRUE, dto.getReviewRejected());
             assertEquals(TaskCommentKind.REVIEW_REJECTED, dto.getComments().get(1).getKind());
         }
 

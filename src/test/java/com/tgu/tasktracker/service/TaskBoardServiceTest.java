@@ -110,6 +110,7 @@ class TaskBoardServiceTest {
         when(taskService.touch(any())).thenReturn(Mono.empty());
         when(artifactService.findLightByTaskId(any())).thenReturn(Flux.empty());
         when(commentService.findByTaskId(any())).thenReturn(Flux.empty());
+        when(commentService.findTaskIdsWithLatestRejection()).thenReturn(Flux.empty());
         when(commentService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(artifactService.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(workspaceService.getById(WORKSPACE_ID)).thenReturn(Mono.just(createTestWorkspace(true)));
@@ -1075,6 +1076,34 @@ class TaskBoardServiceTest {
             StepVerifier.create(service.deleteComment(TASK_ID, COMMENT_ID))
                     .expectError(ImpossibleOperationException.class).verify();
             verify(commentService, never()).deleteByIdAndTaskId(any(), any());
+        }
+
+        @Test
+        @DisplayName("В списке задач отмечены задачи, у которых последний комментарий — замечания AI-Reviewer")
+        void testListTasksMarksReviewRejected() {
+            TaskEntity rejected = createTestTask(TaskStatus.ANALYSE);
+            TaskEntity other = createTestTask(TaskStatus.ANALYSE);
+            other.setId(java.util.UUID.randomUUID());
+            when(taskService.findAllLight(null)).thenReturn(Flux.just(rejected, other));
+            when(questionService.countByTask()).thenReturn(Flux.empty());
+            when(commentService.findTaskIdsWithLatestRejection()).thenReturn(Flux.just(rejected.getId()));
+
+            StepVerifier.create(service.listTasks(null).collectList())
+                    .expectNextMatches(list -> list.get(0).reviewRejected() && !list.get(1).reviewRejected())
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("В карточке флаг замечаний выводится из последнего комментария: после комментария человека он снят")
+        void testGetTaskReviewRejectedFlag() {
+            givenTask(TaskStatus.ANALYSE);
+            when(questionService.findByTaskId(TASK_ID)).thenReturn(Flux.empty());
+            when(commentService.findByTaskId(TASK_ID)).thenReturn(Flux.just(createTestComment(TaskCommentKind.REVIEW_REJECTED)));
+            StepVerifier.create(service.getTask(TASK_ID)).expectNextMatches(d -> d.reviewRejected()).verifyComplete();
+
+            when(commentService.findByTaskId(TASK_ID)).thenReturn(Flux.just(
+                    createTestComment(TaskCommentKind.REVIEW_REJECTED), createTestComment(TaskCommentKind.COMMENT)));
+            StepVerifier.create(service.getTask(TASK_ID)).expectNextMatches(d -> !d.reviewRejected()).verifyComplete();
         }
 
         @Test

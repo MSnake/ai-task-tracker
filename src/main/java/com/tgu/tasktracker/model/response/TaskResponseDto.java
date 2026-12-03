@@ -68,6 +68,9 @@ public class TaskResponseDto implements ResponseEntity {
     @Schema(description = "Артефакты выполнения: файлы и ссылки (только в карточке задачи)")
     private List<TaskArtifactResponseDto> artifacts;
 
+    @Schema(description = "Последний комментарий задачи — замечания AI-Reviewer (доска показывает «есть замечания проверки» в Analyse)", example = "false")
+    private Boolean reviewRejected;
+
     @Schema(description = "Комментарии задачи от старых к новым (только в карточке задачи)")
     private List<TaskCommentResponseDto> comments;
 

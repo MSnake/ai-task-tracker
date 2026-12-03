@@ -139,12 +139,14 @@ public class TaskBoardService {
                 : Mono.just(Optional.<UUID>empty());
         return workspaceFilter.flatMapMany(workspaceId -> Mono.zip(
                         taskService.findAllLight(status).collectList(),
-                        questionService.countByTask().collectMap(TaskQuestionCount::taskId, Function.identity()))
+                        questionService.countByTask().collectMap(TaskQuestionCount::taskId, Function.identity()),
+                        commentService.findTaskIdsWithLatestRejection().collect(Collectors.toSet()))
                 .flatMapMany(tuple -> {
                     Map<UUID, TaskQuestionCount> counts = tuple.getT2();
+                    Set<UUID> rejected = tuple.getT3();
                     return Flux.fromIterable(tuple.getT1().stream()
                             .filter(task -> workspaceId.isEmpty() || workspaceId.get().equals(task.getWorkspaceId()))
-                            .map(task -> toSummary(task, counts.get(task.getId())))
+                            .map(task -> toSummary(task, counts.get(task.getId()), rejected.contains(task.getId())))
                             .collect(Collectors.toList()));
                 }));
     }
@@ -789,10 +791,10 @@ public class TaskBoardService {
         }
     }
 
-    private TaskSummary toSummary(TaskEntity task, TaskQuestionCount count) {
+    private TaskSummary toSummary(TaskEntity task, TaskQuestionCount count, boolean reviewRejected) {
         return Objects.isNull(count)
-                ? new TaskSummary(task, 0, 0)
-                : new TaskSummary(task, count.total(), count.unanswered());
+                ? new TaskSummary(task, 0, 0, reviewRejected)
+                : new TaskSummary(task, count.total(), count.unanswered(), reviewRejected);
     }
 
     private void resetIconFields(TaskEntity task) {
