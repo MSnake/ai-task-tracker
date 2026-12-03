@@ -65,6 +65,45 @@ describe('AgentRunsPage', () => {
     expect(screen.getByText('Все задачи с AI-исполнением')).toBeInTheDocument();
   });
 
+  it('колонка «Тип»: «Исполнение» и «AI-Review»', async () => {
+    setup(vi.fn(), {
+      runs: [
+        makeRun({ id: 'w1', taskTitle: 'Задача-исполнение', kind: 'WORK' }),
+        makeRun({ id: 'v1', taskId: 't9', taskTitle: 'Задача-проверка', kind: 'REVIEW' }),
+      ],
+    });
+
+    expect(await screen.findByRole('columnheader', { name: 'Тип' })).toBeInTheDocument();
+    const work = screen.getByText('Задача-исполнение').closest('tr') as HTMLElement;
+    const review = screen.getByText('Задача-проверка').closest('tr') as HTMLElement;
+    expect(within(work).getByText('Исполнение')).toBeInTheDocument();
+    expect(within(review).getByText('AI-Review')).toBeInTheDocument();
+  });
+
+  it('у завершённой проверки виден вердикт; без вердикта строки нет', async () => {
+    setup(vi.fn(), {
+      runs: [
+        makeRun({ id: 'v1', taskTitle: 'Принято', kind: 'REVIEW', status: 'SUCCESS', active: false, exitCode: 0, reviewApproved: true }),
+        makeRun({ id: 'v2', taskTitle: 'С замечаниями', kind: 'REVIEW', status: 'SUCCESS', active: false, exitCode: 0, reviewApproved: false }),
+        makeRun({ id: 'v3', taskTitle: 'Проверка в процессе', kind: 'REVIEW', status: 'SUCCESS', active: false, exitCode: 0, reviewApproved: null }),
+      ],
+    });
+
+    const accepted = (await screen.findByText('Принято')).closest('tr') as HTMLElement;
+    expect(within(accepted).getByText('вердикт: замечаний нет')).toBeInTheDocument();
+    const rejected = screen.getByText('С замечаниями').closest('tr') as HTMLElement;
+    expect(within(rejected).getByText('вердикт: замечания')).toBeInTheDocument();
+    const none = screen.getByText('Проверка в процессе').closest('tr') as HTMLElement;
+    expect(within(none).queryByText(/вердикт/)).not.toBeInTheDocument();
+  });
+
+  it('название задачи выделено элементом strong (жирный шрифт)', async () => {
+    setup();
+
+    const title = await screen.findByText('Подготовить отчёт');
+    expect(title.tagName).toBe('STRONG');
+  });
+
   it('показывает код выхода под статусом завершённых запусков', async () => {
     setup();
 

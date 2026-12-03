@@ -39,6 +39,14 @@ export function AgentRunLog({ run, onClose }: Props) {
         </div>
         <div className="run-log__meta">
           <span>
+            Тип: <b>{run.kind === 'REVIEW' ? 'AI-Review' : 'Исполнение'}</b>
+            {run.kind === 'REVIEW' && run.reviewApproved !== null && run.reviewApproved !== undefined && (
+              <>
+                {' · '}Вердикт: <b>{run.reviewApproved ? 'замечаний нет' : 'замечания'}</b>
+              </>
+            )}
+          </span>
+          <span>
             Агент: <b>{run.agentId}</b>
             {model}
           </span>

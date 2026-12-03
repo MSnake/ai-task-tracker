@@ -35,6 +35,14 @@ describe('AgentRunLog', () => {
     expect(screen.getByText('logs/agent/agent-t1.log')).toBeInTheDocument();
   });
 
+  it('показывает тип запуска и вердикт проверки', async () => {
+    setup(makeRun({ kind: 'REVIEW', status: 'SUCCESS', active: false, exitCode: 0, reviewApproved: false }));
+
+    expect(await screen.findByText(/строка 1/)).toBeInTheDocument();
+    expect(screen.getByText('AI-Review')).toBeInTheDocument();
+    expect(screen.getByText('замечания')).toBeInTheDocument();
+  });
+
   it('у активного запуска есть кнопка «Остановить» с подтверждением', async () => {
     const { fetchMock } = setup();
     await screen.findByText(/строка 1/);

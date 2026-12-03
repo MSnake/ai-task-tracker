@@ -21,7 +21,15 @@ const FILTERS: { label: string; filter: AgentRunFilter }[] = [
   { label: 'Остановленные', filter: { status: 'STOPPED' } },
 ];
 
-const COLUMNS = 5;
+const COLUMNS = 6;
+
+/** Вердикт завершённой проверки: «замечаний нет» или «замечания»; пусто, если вердикта нет. */
+function verdict(run: AgentRun): string | null {
+  if (run.kind !== 'REVIEW' || run.active || run.reviewApproved === null || run.reviewApproved === undefined) {
+    return null;
+  }
+  return run.reviewApproved ? 'вердикт: замечаний нет' : 'вердикт: замечания';
+}
 
 /** Строка под статусом: «код N» у завершённого запуска и «попытка N из M» у повтора. */
 function statusDetails(run: AgentRun): string {
@@ -67,7 +75,14 @@ export function AgentRunsPage({ onBack }: Props) {
     >
       <td>
         {run.taskKey && <div className="runs-table__key">{run.taskKey}</div>}
-        {run.taskTitle ?? (run.taskId ? run.taskId : 'Все задачи с AI-исполнением')}
+        <strong className="runs-table__title">
+          {run.taskTitle ?? (run.taskId ? run.taskId : 'Все задачи с AI-исполнением')}
+        </strong>
+      </td>
+      <td>
+        <span className={run.kind === 'REVIEW' ? 'kind-badge kind-badge--review' : 'kind-badge'}>
+          {run.kind === 'REVIEW' ? 'AI-Review' : 'Исполнение'}
+        </span>
       </td>
       <td>
         {run.agentId}
@@ -76,6 +91,7 @@ export function AgentRunsPage({ onBack }: Props) {
       <td>
         <AgentRunStatusBadge run={run} />
         {statusDetails(run) && <div className="muted">{statusDetails(run)}</div>}
+        {verdict(run) && <div className="muted">{verdict(run)}</div>}
         {limitExhausted(run) && <div className="muted">лимит исчерпан: ждёт изменения задачи</div>}
       </td>
       <td>
@@ -123,6 +139,7 @@ export function AgentRunsPage({ onBack }: Props) {
                 <thead>
                   <tr>
                     <th>Задача</th>
+                    <th>Тип</th>
                     <th>Агент / модель</th>
                     <th>Статус</th>
                     <th>Запущен / длительность</th>
