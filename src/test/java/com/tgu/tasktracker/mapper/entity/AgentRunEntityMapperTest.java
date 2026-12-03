@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.model.response.AgentRunResponseDto;
 
@@ -43,6 +44,8 @@ class AgentRunEntityMapperTest {
         assertFalse(dto.getActive());
         assertFalse(dto.getStopRequested());
         assertEquals(3, dto.getExitCode());
+        assertEquals(AgentRunKind.WORK, dto.getKind());
+        assertNull(dto.getReviewApproved());
         assertEquals(NOW, dto.getStartedAt());
         assertEquals(NOW.plusSeconds(60), dto.getFinishedAt());
         assertEquals("ошибка", dto.getError());

@@ -26,6 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -99,6 +100,69 @@ class AgentLaunchServiceTest {
 
     private AgentRunEntity activeRun(UUID taskId) {
         return AgentRunEntity.builder().taskId(taskId).agentId("pi").active(true).status(AgentRunStatus.RUNNING).build();
+    }
+
+    @Test
+    @DisplayName("Тип запуска: CHECKING + aiCheck + AI-исполнение — REVIEW, иначе WORK")
+    void testKindFor() {
+        TaskEntity checking = createTestTask(TaskStatus.CHECKING);
+        checking.setAiCheck(true);
+        assertEquals(AgentRunKind.REVIEW, AgentLaunchService.kindFor(checking));
+
+        checking.setAiExecution(false);
+        assertEquals(AgentRunKind.WORK, AgentLaunchService.kindFor(checking));
+
+        TaskEntity inProgress = createTestTask(TaskStatus.IN_PROGRESS);
+        inProgress.setAiCheck(true);
+        assertEquals(AgentRunKind.WORK, AgentLaunchService.kindFor(inProgress));
+
+        TaskEntity noCheck = createTestTask(TaskStatus.CHECKING);
+        noCheck.setAiCheck(false);
+        assertEquals(AgentRunKind.WORK, AgentLaunchService.kindFor(noCheck));
+    }
+
+    @Test
+    @DisplayName("Обычный запуск пишется с типом WORK")
+    void testWorkRunKind() {
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<AgentRunEntity> registered = ArgumentCaptor.forClass(AgentRunEntity.class);
+        verify(runService).register(registered.capture());
+        assertEquals(AgentRunKind.WORK, registered.getValue().getKind());
+    }
+
+    @Test
+    @DisplayName("Задача в CHECKING с AI-Review запускается как REVIEW с заданием из review-prompt")
+    @SuppressWarnings("unchecked")
+    void testReviewRunUsesReviewPromptAndKind() throws IOException {
+        properties.getAgent().setReviewPrompt("Проверка {{task.key}}");
+        TaskEntity task = createTestTask(TaskStatus.CHECKING);
+        task.setAiCheck(true);
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+
+        StepVerifier.create(service.runForTask(TASK_ID)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
+        verify(starter).start(command.capture(), any(Path.class), any(Path.class));
+        assertEquals("Проверка TEAM-1", command.getValue().get(2));
+        ArgumentCaptor<AgentRunEntity> registered = ArgumentCaptor.forClass(AgentRunEntity.class);
+        verify(runService).register(registered.capture());
+        assertEquals(AgentRunKind.REVIEW, registered.getValue().getKind());
+    }
+
+    @Test
+    @DisplayName("review-agent и review-model из WORKFLOW.md переопределяют агента и модель задачи")
+    void testReviewAgentOverride() throws IOException {
+        Files.writeString(workflowDir.resolve("WORKFLOW.md"), "---\nreview-agent: codex\nreview-model: x/y\n---\nСделай {{task.key}}");
+        TaskEntity task = createTestTask(TaskStatus.CHECKING);
+        task.setAiCheck(true);
+        task.setAgent("pi");
+        task.setAgentModel("anthropic/claude-sonnet");
+        when(boardService.getTaskForAgent(TASK_ID)).thenReturn(Mono.just(task));
+
+        StepVerifier.create(service.runForTask(TASK_ID))
+                .expectNextMatches(run -> "codex".equals(run.getAgentId()) && "x/y".equals(run.getModel()))
+                .verifyComplete();
     }
 
     @Test

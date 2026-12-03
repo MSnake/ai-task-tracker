@@ -17,9 +17,12 @@ import java.util.stream.IntStream;
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
+import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.service.entity.AgentRunEntityService;
+import com.tgu.tasktracker.service.workflow.WorkflowConfig;
 import com.tgu.tasktracker.service.workflow.WorkflowService;
 
 import org.springframework.stereotype.Service;
@@ -132,7 +135,8 @@ public class AgentLaunchService {
      * готовится каталог (хуки), затем стартует процесс. Сбой подготовки переводит запуск в {@code FAILED}.
      */
     private Mono<AgentRunEntity> launchForTask(TaskEntity task, int attempt) {
-        return Mono.fromCallable(() -> prepare(task, workflowService.render(task), attempt))
+        AgentRunKind kind = kindFor(task);
+        return Mono.fromCallable(() -> prepare(task, kind, workflowService.render(task, kind), attempt))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(plan -> runService.register(plan.run())
                         .flatMap(saved -> directoryService.prepare(task)
@@ -151,11 +155,26 @@ public class AgentLaunchService {
         }
     }
 
-    private LaunchPlan prepare(TaskEntity task, String prompt, int attempt) {
+    /**
+     * Тип запуска для задачи: проверка AI-Reviewer, если задача в {@code CHECKING} с AI-Review и AI-исполнением, иначе исполнение.
+     */
+    static AgentRunKind kindFor(TaskEntity task) {
+        return task.getStatus() == TaskStatus.CHECKING && Boolean.TRUE.equals(task.getAiCheck())
+                && !Boolean.FALSE.equals(task.getAiExecution()) ? AgentRunKind.REVIEW : AgentRunKind.WORK;
+    }
+
+    private LaunchPlan prepare(TaskEntity task, AgentRunKind kind, String prompt, int attempt) {
         ensureEnabled();
         AppProperties.Agent agent = properties.getAgent();
-        AppProperties.Profile profile = resolveProfile(task.getAgent());
-        String effectiveModel = modelFor(profile, task.getAgent(), task.getAgentModel());
+        String agentId = task.getAgent();
+        String model = task.getAgentModel();
+        if (kind == AgentRunKind.REVIEW) {
+            WorkflowConfig workflow = workflowService.current();
+            agentId = StringUtils.hasText(workflow.reviewAgent()) ? workflow.reviewAgent() : agentId;
+            model = StringUtils.hasText(workflow.reviewModel()) ? workflow.reviewModel() : model;
+        }
+        AppProperties.Profile profile = resolveProfile(agentId);
+        String effectiveModel = modelFor(profile, agentId, model);
         List<String> command = buildCommand(profile, effectiveModel, prompt);
         Instant now = Instant.now();
         Path logFile = Path.of(agent.getLogDir(), "agent-" + task.getId() + "-" + LOG_TIME.format(now) + ".log");
@@ -163,6 +182,7 @@ public class AgentLaunchService {
         AgentRunEntity run = AgentRunEntity.builder()
                 .taskId(task.getId())
                 .agentId(profile.getId())
+                .kind(kind)
                 .model(effectiveModel)
                 .logFile(logFile.toString().replace(java.io.File.separatorChar, '/'))
                 .directoryPath(directory.toString())

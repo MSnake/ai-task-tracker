@@ -2,9 +2,11 @@ package com.tgu.tasktracker.config.database;
 
 import java.util.List;
 
+import com.tgu.tasktracker.dao.converter.AgentRunKindToStringConverter;
 import com.tgu.tasktracker.dao.converter.AgentRunStatusToStringConverter;
 import com.tgu.tasktracker.dao.converter.InstantToLongConverter;
 import com.tgu.tasktracker.dao.converter.LongToInstantConverter;
+import com.tgu.tasktracker.dao.converter.StringToAgentRunKindConverter;
 import com.tgu.tasktracker.dao.converter.StringToAgentRunStatusConverter;
 import com.tgu.tasktracker.dao.converter.StringToTaskArtifactTypeConverter;
 import com.tgu.tasktracker.dao.converter.StringToTaskCommentAuthorTypeConverter;
@@ -34,6 +36,8 @@ public class DatabaseConfig {
         return R2dbcCustomConversions.of(DialectResolver.getDialect(connectionFactory), List.of(
                 new TaskStatusToStringConverter(),
                 new StringToTaskStatusConverter(),
+                new AgentRunKindToStringConverter(),
+                new StringToAgentRunKindConverter(),
                 new AgentRunStatusToStringConverter(),
                 new StringToAgentRunStatusConverter(),
                 new TaskArtifactTypeToStringConverter(),

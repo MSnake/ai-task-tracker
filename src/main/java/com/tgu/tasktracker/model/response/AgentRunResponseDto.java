@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -80,6 +81,13 @@ public class AgentRunResponseDto implements ResponseEntity {
 
     @Schema(description = "Номер попытки подряд для задачи: 1 — первая, больше 1 — автоматический повтор после сбоя", example = "2")
     private Integer attempt;
+
+    @Schema(description = "Тип запуска: WORK - исполнение, REVIEW - проверка AI-Reviewer", example = "WORK")
+    private AgentRunKind kind;
+
+    @Schema(description = "Вердикт проверки (только REVIEW): true - замечаний нет, false - есть замечания; пусто, пока вердикта нет",
+            example = "true")
+    private Boolean reviewApproved;
 
     @Schema(description = "Лимит попыток из политики WORKFLOW.md; заполняется в списке запусков", example = "3",
             accessMode = Schema.AccessMode.READ_ONLY)

@@ -3,6 +3,7 @@ package com.tgu.tasktracker.dao.model.entity;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 
 import org.springframework.data.relational.core.mapping.Column;
@@ -82,6 +83,15 @@ public class AgentRunEntity extends BaseEntity {
     @Builder.Default
     @Column("attempt")
     private Integer attempt = 1;
+
+    /** Поле БД - kind. Тип запуска: исполнение задачи или проверка AI-Reviewer. */
+    @Builder.Default
+    @Column("kind")
+    private AgentRunKind kind = AgentRunKind.WORK;
+
+    /** Поле БД - review_approved. Вердикт проверки: true - замечаний нет, false - есть замечания; пусто, пока вердикта нет. */
+    @Column("review_approved")
+    private Boolean reviewApproved;
 
     /** Поле БД - directory_path. Каталог задачи, в котором запущен агент; пусто у запусков без задачи. */
     @Column("directory_path")

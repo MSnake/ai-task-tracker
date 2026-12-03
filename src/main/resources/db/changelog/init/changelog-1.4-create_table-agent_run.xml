@@ -43,6 +43,12 @@
             </column>
             <column name="finished_at" type="bigint" remarks="Время завершения (epoch ms), может быть пустым"/>
             <column name="error" type="text" remarks="Причина неуспеха или остановки, может быть пустой"/>
+            <column name="kind" type="varchar(16)" defaultValue="WORK"
+                    remarks="Тип запуска: WORK - исполнение задачи, REVIEW - проверка AI-Reviewer">
+                <constraints nullable="false"/>
+            </column>
+            <column name="review_approved" type="boolean"
+                    remarks="Вердикт проверки (только REVIEW): true - замечаний нет, false - есть замечания; пусто, пока вердикта нет"/>
             <column name="attempt" type="integer" defaultValueNumeric="1"
                     remarks="Номер попытки подряд для задачи (1 - первая, больше 1 - автоматический повтор после сбоя)">
                 <constraints nullable="false"/>

@@ -32,6 +32,7 @@ import java.util.UUID;
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -154,7 +155,7 @@ class AgentDispatcherTest {
         void testPassesWorkflowStatusesAndLastRuns() throws IOException {
             Files.writeString(dir.resolve("WORKFLOW.md"), "---\nactive-statuses: [ANALYSE]\n---\n", StandardCharsets.UTF_8);
             Map<UUID, LastRun> lastRuns = Map.of(UUID.randomUUID(),
-                    new LastRun(Instant.parse("2026-11-29T10:00:00Z"), AgentRunStatus.FAILED, 1));
+                    new LastRun(Instant.parse("2026-11-29T10:00:00Z"), AgentRunStatus.FAILED, 1, AgentRunKind.WORK));
             when(runService.lastRunByTask()).thenReturn(Mono.just(lastRuns));
 
             StepVerifier.create(dispatcher.dispatch()).expectNext(0).verifyComplete();

@@ -126,9 +126,32 @@ public class AppProperties {
         /** Диспетчер: автоматический опрос доски и запуск агентов. */
         private Dispatcher dispatcher = new Dispatcher();
 
+        /**
+         * Шаблон задания AI-Reviewer (Mustache) по умолчанию, если в WORKFLOW.md нет ключа review-prompt; переменные те же,
+         * что у {@link #taskPrompt}.
+         */
+        private String reviewPrompt = "Проверь результат задачи {{task.key}} (UUID {{task.id}}) в трекере задач через MCP-сервер task-tracker. "
+                + "Ты AI-Reviewer: работай независимо от исполнителя и ничего не правь. Вызови get_task, изучи описание, решение, "
+                + "вложения, комментарии и код в каталоге задачи, соблюдай руководство {{guidePath}}. Заверши проверку вызовом "
+                + "submit_review: замечаний нет - approved=true; есть замечания - approved=false и comment с перечнем замечаний.";
+
+        /** Проверка результата агентом AI-Reviewer; значения переопределяются ключом review в WORKFLOW.md. */
+        private Review review = new Review();
+
         /** Повтор сбойных запусков агента диспетчером; значения переопределяются ключом retry в WORKFLOW.md. */
         private Retry retry = new Retry();
 
+    }
+
+    /**
+     * Проверка результата агентом AI-Reviewer.
+     */
+    @Getter
+    @Setter
+    public static class Review {
+
+        /** Максимум кругов «исполнитель → AI-Reviewer → Analyse» подряд, после которых задачу забирает человек. */
+        private int maxRounds = 10;
     }
 
     /**

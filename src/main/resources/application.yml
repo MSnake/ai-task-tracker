@@ -108,6 +108,10 @@ app:
     dispatcher:
       enabled: false
       interval: PT30S
+    # проверка результата агентом AI-Reviewer; значения переопределяются ключом review в WORKFLOW.md
+    review:
+      # максимум кругов «исполнитель -> AI-Reviewer -> Analyse» подряд; затем задачу забирает человек
+      max-rounds: 10
     # повтор сбойных запусков (FAILED) диспетчером; значения переопределяются ключом retry в WORKFLOW.md
     retry:
       # всего попыток подряд, включая первую; 1 - повтор выключен

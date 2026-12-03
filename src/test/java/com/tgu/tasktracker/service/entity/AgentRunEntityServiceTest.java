@@ -17,6 +17,7 @@ import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskLastRun;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.repository.AgentRunR2dbcRepository;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -165,11 +166,11 @@ class AgentRunEntityServiceTest {
         @DisplayName("Проекции превращаются в карту «задача → последний запуск»")
         void testLastRunByTaskOk() {
             when(repository.findLastRunByTask()).thenReturn(Flux.just(
-                    new TaskLastRun(TASK_ID, 1_700_000_000_000L, "FAILED", 2)));
+                    new TaskLastRun(TASK_ID, 1_700_000_000_000L, "FAILED", 2, "REVIEW")));
 
             StepVerifier.create(service.lastRunByTask())
                     .expectNext(Map.of(TASK_ID, new AgentRunEntityService.LastRun(
-                            Instant.ofEpochMilli(1_700_000_000_000L), AgentRunStatus.FAILED, 2)))
+                            Instant.ofEpochMilli(1_700_000_000_000L), AgentRunStatus.FAILED, 2, AgentRunKind.REVIEW)))
                     .verifyComplete();
         }
 

@@ -49,9 +49,9 @@ public interface AgentRunR2dbcRepository extends R2dbcRepository<AgentRunEntity,
     Mono<Integer> updatePid(UUID id, Long pid);
 
     /**
-     * Последний завершённый запуск по каждой задаче: момент завершения, статус и номер попытки.
+     * Последний завершённый запуск по каждой задаче: момент завершения, статус, номер попытки и тип.
      */
-    @Query("select distinct on (task_id) task_id, finished_at, status, attempt from agent_run "
+    @Query("select distinct on (task_id) task_id, finished_at, status, attempt, kind from agent_run "
             + "where task_id is not null and active = false and finished_at is not null "
             + "order by task_id, finished_at desc")
     Flux<TaskLastRun> findLastRunByTask();

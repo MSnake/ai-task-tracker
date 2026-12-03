@@ -32,7 +32,8 @@ public final class WorkflowParser {
 
     private static final String DELIMITER = "---";
     private static final Set<String> ROOT_KEYS = Set.of("default-agent", "max-concurrent", "idle-timeout",
-            "hook-timeout", "hooks", "active-statuses", "retry");
+            "hook-timeout", "hooks", "active-statuses", "retry", "review-prompt", "review-agent", "review-model", "review");
+    private static final Set<String> REVIEW_KEYS = Set.of("max-rounds");
     private static final Set<String> RETRY_KEYS = Set.of("max-attempts", "backoff", "max-backoff");
     private static final Set<String> HOOK_KEYS = Set.of("after-create", "before-run", "after-run", "before-remove");
     private static final Mustache.Compiler COMPILER = Mustache.compiler().escapeHTML(false);
@@ -70,6 +71,8 @@ public final class WorkflowParser {
         }
         String template = body.isEmpty() ? defaults.promptTemplate() : body;
         compile(template);
+        String reviewTemplate = optionalString(map, "review-prompt", defaults.reviewPromptTemplate());
+        compile(reviewTemplate);
         return new WorkflowConfig(
                 string(map, "default-agent", defaults.defaultAgent()),
                 positiveInt(map, "max-concurrent", defaults.maxConcurrent()),
@@ -78,7 +81,11 @@ public final class WorkflowParser {
                 hooks(map.get("hooks"), defaults.hooks()),
                 activeStatuses(map, defaults.activeStatuses()),
                 retry(map.get("retry"), defaults.retry()),
-                template);
+                template,
+                reviewTemplate,
+                reviewMaxRounds(map.get("review"), defaults.reviewMaxRounds()),
+                optionalString(map, "review-agent", defaults.reviewAgent()),
+                optionalString(map, "review-model", defaults.reviewModel()));
     }
 
     /**
@@ -126,6 +133,28 @@ public final class WorkflowParser {
             throw new WorkflowException("'" + key + "' must not be empty");
         }
         return text;
+    }
+
+    private static String optionalString(Map<String, Object> map, String key, String fallback) {
+        return map.containsKey(key) ? string(map, key, fallback) : fallback;
+    }
+
+    private static int reviewMaxRounds(Object raw, int fallback) {
+        if (Objects.isNull(raw)) {
+            return fallback;
+        }
+        if (!(raw instanceof Map<?, ?> source)) {
+            throw new WorkflowException("review must be a mapping");
+        }
+        Map<String, Object> map = new java.util.HashMap<>();
+        for (Map.Entry<?, ?> entry : source.entrySet()) {
+            String key = String.valueOf(entry.getKey());
+            if (!REVIEW_KEYS.contains(key)) {
+                throw new WorkflowException("unknown key '" + key + "' in review");
+            }
+            map.put(key, entry.getValue());
+        }
+        return positiveInt(map, "max-rounds", fallback);
     }
 
     private static int positiveInt(Map<String, Object> map, String key, int fallback) {

@@ -9,6 +9,7 @@ import java.util.UUID;
  * @param finishedAt момент завершения (epoch millis)
  * @param status     статус запуска (имя {@code AgentRunStatus})
  * @param attempt    номер попытки подряд
+ * @param kind       тип запуска (имя {@code AgentRunKind})
  */
-public record TaskLastRun(UUID taskId, Long finishedAt, String status, Integer attempt) {
+public record TaskLastRun(UUID taskId, Long finishedAt, String status, Integer attempt, String kind) {
 }

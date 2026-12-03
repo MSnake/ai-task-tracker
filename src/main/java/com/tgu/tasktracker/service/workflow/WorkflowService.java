@@ -13,6 +13,7 @@ import java.util.Set;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 import com.tgu.tasktracker.utils.TaskKeyUtils;
@@ -82,6 +83,13 @@ public class WorkflowService {
      * Задание агенту для задачи по шаблону из файла.
      */
     public String render(TaskEntity task) {
+        return render(task, AgentRunKind.WORK);
+    }
+
+    /**
+     * Задание агенту для задачи: шаблон исполнителя для {@code WORK} и шаблон проверки для {@code REVIEW}.
+     */
+    public String render(TaskEntity task, AgentRunKind kind) {
         Map<String, Object> taskContext = new HashMap<>();
         taskContext.put("id", task.getId().toString());
         taskContext.put("key", TaskKeyUtils.format(task.getWorkspaceCode(), task.getNumber()));
@@ -89,7 +97,8 @@ public class WorkflowService {
         taskContext.put("description", Objects.requireNonNullElse(task.getDescription(), ""));
         Map<String, Object> context = Map.of("task", taskContext, "guidePath",
                 Path.of(properties.getAgent().getGuidePath()).toAbsolutePath().toString());
-        return WorkflowParser.render(current().promptTemplate(), context);
+        WorkflowConfig config = current();
+        return WorkflowParser.render(kind == AgentRunKind.REVIEW ? config.reviewPromptTemplate() : config.promptTemplate(), context);
     }
 
     /**
@@ -137,6 +146,7 @@ public class WorkflowService {
         return new WorkflowConfig(agent.getDefaultId(), agent.getMaxConcurrent(), agent.getIdleTimeout(),
                 agent.getTaskDir().getHookTimeout(), agent.getTaskDir().getHooks(), DEFAULT_ACTIVE_STATUSES,
                 new RetryPolicy(agent.getRetry().getMaxAttempts(), agent.getRetry().getBackoff(),
-                        agent.getRetry().getMaxBackoff()), agent.getTaskPrompt());
+                        agent.getRetry().getMaxBackoff()), agent.getTaskPrompt(), agent.getReviewPrompt(),
+                agent.getReview().getMaxRounds(), null, null);
     }
 }

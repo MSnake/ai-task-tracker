@@ -33,6 +33,7 @@ import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.model.type.TaskArtifactType;
 import com.tgu.tasktracker.dao.model.type.TaskIconType;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.TaskCommentAuthorType;
 import com.tgu.tasktracker.dao.model.type.TaskCommentKind;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -1272,7 +1273,7 @@ class TaskBoardServiceTest {
         }
 
         private LastRun lastRun(Instant finishedAt, AgentRunStatus status, int attempt) {
-            return new LastRun(finishedAt, status, attempt);
+            return new LastRun(finishedAt, status, attempt, AgentRunKind.WORK);
         }
 
         private LastRun success(Instant finishedAt) {

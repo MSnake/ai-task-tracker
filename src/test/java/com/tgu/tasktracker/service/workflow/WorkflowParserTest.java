@@ -1,6 +1,7 @@
 package com.tgu.tasktracker.service.workflow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,7 +25,8 @@ class WorkflowParserTest {
 
     private static WorkflowConfig defaults() {
         return new WorkflowConfig("pi", 10, Duration.ofMinutes(30), Duration.ofMinutes(5), new AppProperties.Hooks(), java.util.EnumSet.of(TaskStatus.BACKLOG, TaskStatus.ANALYSE, TaskStatus.IN_PROGRESS),
-                new RetryPolicy(3, Duration.ofMinutes(1), Duration.ofMinutes(10)), "default {{task.key}}");
+                new RetryPolicy(3, Duration.ofMinutes(1), Duration.ofMinutes(10)), "default {{task.key}}",
+                "review {{task.key}}", 10, null, null);
     }
 
     @Test
@@ -219,6 +221,44 @@ class WorkflowParserTest {
         void testActiveStatusesNotListFails() {
             assertThrows(WorkflowException.class,
                     () -> WorkflowParser.parse("---\nactive-statuses: BACKLOG\n---\n", defaults()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Настройки проверки review")
+    class Review {
+
+        @Test
+        @DisplayName("Ключи review-prompt, review-agent, review-model и review.max-rounds читаются")
+        void testReviewKeysParsed() {
+            WorkflowConfig config = WorkflowParser.parse("---\nreview-prompt: \"Проверь {{task.key}}\"\n"
+                    + "review-agent: claude\nreview-model: anthropic/x\nreview:\n  max-rounds: 5\n---\nЗадача {{task.key}}", defaults());
+
+            assertEquals("Проверь {{task.key}}", config.reviewPromptTemplate());
+            assertEquals("claude", config.reviewAgent());
+            assertEquals("anthropic/x", config.reviewModel());
+            assertEquals(5, config.reviewMaxRounds());
+        }
+
+        @Test
+        @DisplayName("Без ключей проверки — значения по умолчанию")
+        void testReviewDefaults() {
+            WorkflowConfig config = WorkflowParser.parse("---\nmax-concurrent: 2\n---\nЗадача {{task.key}}", defaults());
+
+            assertEquals("review {{task.key}}", config.reviewPromptTemplate());
+            assertEquals(10, config.reviewMaxRounds());
+            assertNull(config.reviewAgent());
+        }
+
+        @Test
+        @DisplayName("Ошибки: max-rounds не положительное, чужой ключ в review, сломанный шаблон review-prompt")
+        void testReviewErrors() {
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nreview:\n  max-rounds: 0\n---\nЗадача", defaults()));
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nreview:\n  foo: 1\n---\nЗадача", defaults()));
+            assertThrows(WorkflowException.class,
+                    () -> WorkflowParser.parse("---\nreview-prompt: \"{{#a}}\"\n---\nЗадача", defaults()));
         }
     }
 

@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.tgu.tasktracker.dao.model.entity.AgentRunEntity;
 import com.tgu.tasktracker.dao.model.projection.TaskLastRun;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.AgentRunStatus;
 import com.tgu.tasktracker.dao.repository.AgentRunR2dbcRepository;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
@@ -72,8 +73,9 @@ public class AgentRunEntityService extends BaseEntityService<AgentRunEntity, UUI
      * @param finishedAt момент завершения
      * @param status     статус запуска
      * @param attempt    номер попытки подряд
+     * @param kind       тип запуска
      */
-    public record LastRun(Instant finishedAt, AgentRunStatus status, int attempt) {
+    public record LastRun(Instant finishedAt, AgentRunStatus status, int attempt, AgentRunKind kind) {
     }
 
     /**
@@ -82,7 +84,8 @@ public class AgentRunEntityService extends BaseEntityService<AgentRunEntity, UUI
     public Mono<Map<UUID, LastRun>> lastRunByTask() {
         return repository.findLastRunByTask()
                 .collectMap(TaskLastRun::taskId, run -> new LastRun(Instant.ofEpochMilli(run.finishedAt()),
-                        AgentRunStatus.valueOf(run.status()), Objects.isNull(run.attempt()) ? 1 : run.attempt()));
+                        AgentRunStatus.valueOf(run.status()), Objects.isNull(run.attempt()) ? 1 : run.attempt(),
+                        Objects.isNull(run.kind()) ? AgentRunKind.WORK : AgentRunKind.valueOf(run.kind())));
     }
 
     public Flux<AgentRunEntity> findAllByIds(Collection<UUID> ids) {

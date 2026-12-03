@@ -16,6 +16,7 @@ import java.util.List;
 
 import com.tgu.tasktracker.config.properties.AppProperties;
 import com.tgu.tasktracker.dao.model.entity.TaskEntity;
+import com.tgu.tasktracker.dao.model.type.AgentRunKind;
 import com.tgu.tasktracker.dao.model.type.TaskStatus;
 import com.tgu.tasktracker.exception.ImpossibleOperationException;
 
@@ -45,6 +46,29 @@ class WorkflowServiceTest {
     private void write(String text) throws IOException {
         Files.writeString(file, text, StandardCharsets.UTF_8);
         Files.setLastModifiedTime(file, FileTime.fromMillis(1_700_000_000_000L + (tick += 1000)));
+    }
+
+    @Test
+    @DisplayName("Задание по типу запуска: WORK — шаблон исполнителя, REVIEW — шаблон проверки")
+    void testRenderByKind() throws IOException {
+        write("---\nreview-prompt: \"Проверь {{task.key}}\"\n---\nСделай {{task.key}}");
+        TaskEntity task = createTestTask(TaskStatus.CHECKING);
+
+        assertEquals("Сделай TEAM-1", service.render(task, AgentRunKind.WORK));
+        assertEquals("Проверь TEAM-1", service.render(task, AgentRunKind.REVIEW));
+        assertEquals("Сделай TEAM-1", service.render(task));
+    }
+
+    @Test
+    @DisplayName("Нет файла: настройки проверки из application.yml")
+    void testReviewDefaultsFromProperties() {
+        properties.getAgent().setReviewPrompt("Проверка {{task.key}}");
+        properties.getAgent().getReview().setMaxRounds(4);
+
+        WorkflowConfig config = service.current();
+
+        assertEquals("Проверка {{task.key}}", config.reviewPromptTemplate());
+        assertEquals(4, config.reviewMaxRounds());
     }
 
     @Test
