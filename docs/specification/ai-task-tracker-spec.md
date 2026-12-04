@@ -19,7 +19,7 @@
 - Файл политики `WORKFLOW.md` (промпт, хуки, таймауты, лимит параллельности) с горячей перезагрузкой (п. 43); проект: [docs/superpowers/specs/2026-11-28-workflow-md-design.md](../superpowers/specs/2026-11-28-workflow-md-design.md).
 - **AI-Review (метка `ai_check`) и ручное/AI-исполнение (метка `ai_execution`):** комментарии к задаче, запуск независимого AI-Reviewer для задач в `CHECKING` с `ai_check = true`, инструмент MCP `submit_review` (п. 45–47); проект: [docs/superpowers/specs/2026-12-02-ai-check-design.md](../superpowers/specs/2026-12-02-ai-check-design.md); макет: [uix/ai-check.html](uix/ai-check.html).
 - Документ `docs/agent-guide.md` с инструкцией для агентов (подключение к MCP, алгоритм вопроса человеку, автоматический перевод в `Revision`, ожидание ответа).
-- Шаблон файлов для агента `agent-template/` (`opencode.json` с MCP-сервером трекера, `AGENTS.md` с краткой инструкцией), копируется в каталог задачи.
+- Шаблон файлов для агента `agent-template/` (`opencode.json` с MCP-сервером трекера, `AGENTS.md` с выбором роли, каталог навыков `skills/INDEX.md` и навыки `skills/executor/`, `skills/reviewer/`; п. 48), копируется в каталог задачи.
 
 **Не входит:**
 - Аутентификация/авторизация, мульти-пользовательность, роли (один доверенный пользователь; в аудите — служебное значение).

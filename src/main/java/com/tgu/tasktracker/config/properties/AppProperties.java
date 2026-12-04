@@ -120,7 +120,9 @@ public class AppProperties {
          * {{task.id}} - UUID, {{task.title}}, {{task.description}}, {{guidePath}} - путь руководства.
          */
         private String taskPrompt = "Работай над задачей {{task.key}} (UUID {{task.id}}) в трекере задач через MCP-сервер task-tracker. "
-                + "Сначала вызови get_task, соблюдай руководство {{guidePath}}. Если у задачи ручное исполнение (aiExecution = false) - ничего не делай. Прочитай комментарии к задаче и учти замечания.";
+                + "Сначала вызови get_task, соблюдай руководство {{guidePath}}. Если у задачи ручное исполнение (aiExecution = false) - ничего не делай. "
+                + "Прочитай комментарии к задаче и учти замечания. Ты исполнитель: прочитай AGENTS.md и skills/INDEX.md в каталоге задачи "
+                + "и выбери по содержанию задачи подходящие навыки из skills/executor/.";
 
 
         /** Диспетчер: автоматический опрос доски и запуск агентов. */
@@ -131,9 +133,10 @@ public class AppProperties {
          * что у {@link #taskPrompt}.
          */
         private String reviewPrompt = "Проверь результат задачи {{task.key}} (UUID {{task.id}}) в трекере задач через MCP-сервер task-tracker. "
-                + "Ты AI-Reviewer: работай независимо от исполнителя и ничего не правь. Вызови get_task, изучи описание, решение, "
-                + "вложения, комментарии и код в каталоге задачи, соблюдай руководство {{guidePath}}. Заверши проверку вызовом "
-                + "submit_review: замечаний нет - approved=true; есть замечания - approved=false и comment с перечнем замечаний.";
+                + "Ты AI-Reviewer: работай независимо от исполнителя и ничего не правь. Прочитай AGENTS.md и skills/INDEX.md в каталоге "
+                + "задачи и выбери по содержанию задачи подходящие навыки проверки из skills/reviewer/. Вызови get_task, изучи описание, "
+                + "решение, вложения, комментарии и результат в каталоге задачи, соблюдай руководство {{guidePath}}. Заверши проверку "
+                + "вызовом submit_review: замечаний нет - approved=true; есть замечания - approved=false и comment с перечнем замечаний.";
 
         /** Проверка результата агентом AI-Reviewer; значения переопределяются ключом review в WORKFLOW.md. */
         private Review review = new Review();
