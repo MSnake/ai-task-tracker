@@ -51,4 +51,13 @@ class TaskValidatorTest {
         assertThrows(ValidationException.class, () -> validator.validate(TaskEntity.builder().title("Задача").agentModel("a;rm").build()));
         assertThrows(ValidationException.class, () -> validator.validate(TaskEntity.builder().title("Задача").agentModel("a".repeat(129)).build()));
     }
+
+    @Test
+    @DisplayName("Пустое и корректное решение допустимы, с U+FFFD -> ошибка")
+    void testSolutionReplacementChar() {
+        assertDoesNotThrow(() -> validator.validate(TaskEntity.builder().title("Задача").solution(null).build()));
+        assertDoesNotThrow(() -> validator.validate(TaskEntity.builder().title("Задача").solution("Готово").build()));
+        assertThrows(ValidationException.class,
+                () -> validator.validate(TaskEntity.builder().title("Задача").solution("Готов\uFFFDо").build()));
+    }
 }

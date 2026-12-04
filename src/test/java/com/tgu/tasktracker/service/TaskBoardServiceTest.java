@@ -1363,6 +1363,16 @@ class TaskBoardServiceTest {
         }
 
         @Test
+        @DisplayName("Решение с U+FFFD (неверная кодировка) -> ошибка, задача не меняется")
+        void testSolutionReplacementChar() {
+            givenTask(TaskStatus.IN_PROGRESS);
+
+            StepVerifier.create(service.setSolution(TASK_ID, "Гото\uFFFDо"))
+                    .verifyError(ValidationException.class);
+            verify(taskService, never()).update(any());
+        }
+
+        @Test
         @DisplayName("Файл прикладывается, задача обновляется; путь в имени отбрасывается")
         void testAddFile() {
             givenTask(TaskStatus.IN_PROGRESS);

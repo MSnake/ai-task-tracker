@@ -642,6 +642,7 @@ public class TaskBoardService {
     public Mono<TaskEntity> setSolution(UUID taskId, String solution) {
         return taskService.getById(taskId).flatMap(task -> {
             task.setSolution(Objects.isNull(solution) ? "" : solution);
+            taskValidator.validate(task);
             return taskService.update(task);
         }).doOnSuccess(saved -> log.info("Записано решение задачи {}", taskId))
                 .doOnError(e -> log.error("Не удалось записать решение задачи {}: {}", taskId, e.getMessage()));

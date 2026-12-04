@@ -6,6 +6,8 @@ import com.tgu.tasktracker.exception.ValidationException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.Objects;
+
 /**
  * Проверка полей задачи.
  */
@@ -42,6 +44,10 @@ public class TaskValidator implements DefaultPayloadValidator<TaskEntity> {
             throw new ValidationException("Task agent model is invalid: " + task.getAgentModel(),
                     "Модель должна состоять из латиницы, цифр и знаков _ . : / @ ~ + # - (до "
                             + MAX_AGENT_MODEL_LENGTH + " символов) и не начинаться со знака -");
+        }
+        if (Objects.nonNull(task.getSolution()) && task.getSolution().indexOf(QuestionTextValidator.REPLACEMENT_CHAR) >= 0) {
+            throw new ValidationException("Task solution contains invalid UTF-8 (U+FFFD)",
+                    "Решение содержит нечитаемые символы: отправьте его в кодировке UTF-8");
         }
     }
 }
